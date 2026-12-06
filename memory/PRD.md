@@ -18,6 +18,12 @@ Reliability engineers, plant operations leads, auditors reviewing an RCA.
 - Seed v1.1 (seed 42): 6 assets, 3 cases, 4 hypotheses, 12 evidence items, 5 intervals, 6 maintenance records.
 - Testing iteration 1 fixes: removed react-day-picker (npm peer conflict), trip temperature continuity in seed, safer seed reload.
 
+## Phase 2 implemented (2026-12-06)
+- Preprocessing with lineage (UTC/Unix epochs, dedup, interpolation, trailing rolling median); dataset versioning; upload rollback.
+- Robust Z (median/MAD) + Isolation Forest on chronological pre-trip baseline; shutdown/post-trip separated from faults; runs, intervals and scores persisted per dataset version.
+- UI: /datasets/:id page (Signals, Anomaly detection, Data quality, Lineage tabs); workspace Detection tab, seeded/computed interval toggle; charts in UTC.
+- Open P1 from test iteration 2: stale run when switching cases, detector-specific affected-sensor cutoff, zero-spread baseline sensors, flags shorter than 3 points, pandas 3 string dtype date detection, concurrent version uploads, synthetic flag on computed intervals.
+
 ## Backlog
 - P1: case status transitions; error states for secondary queries; case search; anomaly→case links; dataset re-upload as new version; epoch timestamps in CSV; in-app reduce-motion for charts; UTC consistency in charts; Mongo indexes for dataset queries.
 - P2 (phases): Phase 2 preprocessing & schema mapping; Phase 3 detection & log extraction; Phase 4 retrieval, evidence mapping, knowledge graph; Phase 5 scoring & agents; Phase 6 counterfactual & stability; Phase 7 replay & ledger; Phase 8 benchmark & reports.

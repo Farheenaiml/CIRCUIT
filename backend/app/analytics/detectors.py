@@ -158,10 +158,21 @@ def detect(frame: pd.DataFrame, detector: str, threshold: Optional[float], basel
     state[base_rows] = "baseline"
     state[shutdown] = "shutdown"
     flagged = (np.nan_to_num(score, nan=0.0) > thr) & ~shutdown
+    if trip_idx is not None:
+        flagged[trip_idx:] = False  # rows at/after the known trip are post-trip behaviour, never fault candidates
 
     intervals: list[Interval] = []
     total = np.zeros(len(cols))
+    fault_runs = []
     for a, b in _runs(flagged, MERGE_GAP, MIN_INTERVAL_POINTS):
+        # never let a merged run bridge shutdown rows: split on them
+        start = a
+        for i in range(a, b + 2):
+            if i > b or shutdown[i]:
+                if i - start >= MIN_INTERVAL_POINTS:
+                    fault_runs.append((start, i - 1))
+                start = i + 1
+    for a, b in fault_runs:
         seg = absz[a:b + 1]
         sums = np.nansum(seg, axis=0)
         total += sums

@@ -102,8 +102,8 @@ def preprocess(df: pd.DataFrame, smoothing_window: int = 1, interpolate_limit: i
                                rows_in=len(frame), rows_out=len(frame), params={"method": "time", "limit": interpolate_limit}))
 
     if smoothing_window > 1:
-        frame = frame.rolling(window=smoothing_window, center=True, min_periods=1).median()
-        lineage.append(LineageStep(step="rolling_median", detail=f"Centred rolling median, window {smoothing_window} points",
+        frame = frame.rolling(window=smoothing_window, center=False, min_periods=1).median()
+        lineage.append(LineageStep(step="rolling_median", detail=f"Trailing rolling median, window {smoothing_window} points (uses past readings only)",
                                    rows_in=len(frame), rows_out=len(frame), params={"window": smoothing_window}))
     return frame, lineage
 

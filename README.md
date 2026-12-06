@@ -102,6 +102,16 @@ Errors always return `{"error": {"code", "message", "details", "request_id"}}`.
 | GET | `/reports` | listing only |
 | GET | `/{preprocessing,log-extraction,retrieval,knowledge-graph,rca-scoring,agents,counterfactual,stability,replay,ledger,benchmark}/status` | planned modules |
 
+## Phase 2 — anomaly detection
+
+- `POST /api/anomaly/runs` `{dataset_id, version?, detector: "robust_z"|"isolation_forest", threshold?, baseline_fraction=0.4, smoothing_window=3, case_id?, trip_at?}` → run, intervals and score series. `GET /api/anomaly/runs?dataset_id=&case_id=`, `GET /api/anomaly/runs/{id}`.
+- `GET /api/ingestion/datasets/{id}/series?version=` → preprocessed UTC series plus lineage. Upload with form field `dataset_id` to add a new version to an uploaded dataset.
+- Preprocessing (`app/analytics/preprocessing.py`): Unix epoch (s/ms/µs/ns, inferred by magnitude) or ISO → UTC, numeric coercion, chronological sort, duplicate-timestamp averaging, time interpolation (max 3 gaps), optional trailing rolling median. Every step is recorded as lineage.
+- Detectors (`app/analytics/detectors.py`): the baseline is the earliest `baseline_fraction` of operating rows before the trip, and all statistics are fitted only there. Robust Z = (x − median)/(1.4826·MAD), falling back to mean absolute deviation or std; constant channels are skipped with a reason. Isolation Forest (200 trees, `random_state=42`) is trained on baseline rows, and its threshold is a quantile of the baseline scores.
+- Shutdown rows (≥50% of sensors below baseline at z < −6) and all rows after the trip are excluded from fault scoring. They are reported as `shutdown` intervals, never as faults. Fault intervals are labelled `pre_trip` / `post_trip`.
+- Sensor contribution = each sensor's share of summed |robust z| inside flagged points. This is a statistic, not a causal attribution.
+
+
 ## Data honesty
 
 - Seeded records carry `synthetic: true` and `provenance` (`generator`, `seed: 42`).

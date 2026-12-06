@@ -55,7 +55,11 @@ export function useUploadDataset(onProgress: (pct: number) => void) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (form: FormData) => api.uploadDataset(form, onProgress),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["datasets"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["datasets"] });
+      qc.invalidateQueries({ queryKey: ["dataset"] });
+      qc.invalidateQueries({ queryKey: ["dataset-series"] });
+    },
   });
 }
 

@@ -1,0 +1,173 @@
+"""Evidence Ledger (Phase 5): an append-only, application-level hash chain over a case's evidence.
+
+Each evidence item is sealed into a ledger record carrying a canonical SHA-256 payload hash and
+the previous record's hash, forming a chain. Verification recomputes the payload hash from the
+current stored evidence and re-walks the chain, surfacing VERIFIED / MISMATCH / UNVERIFIABLE.
+
+Honest limitations (surfaced to the UI): an application-level hash chain detects *modification of
+stored evidence* and *re-ordering/removal within the ledger*. It does NOT independently prove the
+real-world authenticity of a source, and a privileged actor who can rewrite both the evidence and
+the ledger collections could forge a consistent chain. It is a tamper-evidence aid, not a notary.
+"""
+import hashlib
+import json
+from datetime import datetime, timezone
+from typing import Optional
+
+from fastapi import APIRouter
+
+from app.contracts.ledger import LedgerEntry, LedgerResponse, LedgerVerification
+from app.core.db import Col, get_db
+from app.services.investigations import get_case_or_404
+
+router = APIRouter(prefix="/ledger", tags=["evidence ledger"])
+
+LIMITATIONS = [
+    "The hash chain detects modification of stored evidence and re-ordering or removal of ledger records.",
+    "Hashes do NOT independently prove the real-world authenticity or provenance of a source.",
+    "A privileged actor able to rewrite both the evidence and the ledger collections could forge a consistent chain; this is tamper-evidence, not a notary or blockchain.",
+    "All sealed evidence is SYNTHETIC demonstration data.",
+]
+
+
+def _sha(obj) -> str:
+    return "sha256:" + hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def canonical_payload(doc: dict) -> dict:
+    """The evidence fields the ledger seals. Any change to these flips the payload hash."""
+    src = doc.get("source") or {}
+    return {
+        "evidence_id": doc.get("evidence_id"),
+        "case_id": doc.get("case_id"),
+        "kind": doc.get("kind"),
+        "title": doc.get("title"),
+        "summary": doc.get("summary"),
+        "source": {k: src.get(k) for k in ("source_type", "source_id", "locator", "excerpt")},
+        "observed_start": doc.get("observed_start"),
+        "observed_end": doc.get("observed_end"),
+        "polarity": doc.get("polarity"),
+        "contribution": doc.get("contribution"),
+        "hypothesis_ids": sorted(doc.get("hypothesis_ids") or []),
+    }
+
+
+def payload_hash(doc: dict) -> str:
+    return _sha(canonical_payload(doc))
+
+
+def record_hash(sequence: int, evidence_id: str, p_hash: str, previous: Optional[str]) -> str:
+    return _sha({"sequence": sequence, "evidence_id": evidence_id, "payload_hash": p_hash, "previous_hash": previous})
+
+
+async def _dataset_version_id(db, source_type: Optional[str], source_id: Optional[str]) -> Optional[str]:
+    if source_type == "sensor_series" and source_id:
+        v = await db[Col.VERSIONS].find_one({"dataset_id": source_id}, sort=[("version", -1)])
+        return v["id"] if v else None
+    return None
+
+
+async def _seal(case_id: str) -> None:
+    """Build the append-only chain for a case. Idempotent: (re)seals only when the evidence set differs."""
+    db = get_db()
+    ev_docs = await db[Col.EVIDENCE].find({"case_id": case_id}, {"_id": 0}).sort("evidence_id", 1).to_list(1000)
+    existing = await db[Col.LEDGER].find({"case_id": case_id}, {"_id": 0}).sort("sequence", 1).to_list(1000)
+    if existing and {r["evidence_id"] for r in existing} == {e["evidence_id"] for e in ev_docs}:
+        return  # already sealed with the same evidence set
+    await db[Col.LEDGER].delete_many({"case_id": case_id})
+    sealed_at = datetime.now(timezone.utc).isoformat()
+    previous: Optional[str] = None
+    rows = []
+    for seq, e in enumerate(ev_docs, start=1):
+        p_hash = payload_hash(e)
+        r_hash = record_hash(seq, e["evidence_id"], p_hash, previous)
+        src = e.get("source") or {}
+        rows.append({
+            "id": f"LGR-{case_id}-{seq:03d}",
+            "case_id": case_id,
+            "sequence": seq,
+            "evidence_id": e["evidence_id"],
+            "title": e.get("title", ""),
+            "kind": e.get("kind", ""),
+            "source_type": src.get("source_type"),
+            "source_id": src.get("source_id"),
+            "timestamp": e.get("observed_start") or e.get("recorded_at"),
+            "dataset_version_id": await _dataset_version_id(db, src.get("source_type"), src.get("source_id")),
+            "provenance_source": (e.get("provenance") or {}).get("source"),
+            "synthetic": bool(e.get("synthetic", True)),
+            "stored_fingerprint": e.get("content_hash"),
+            "sealed_payload_hash": p_hash,
+            "previous_hash": previous,
+            "record_hash": r_hash,
+            "sealed_at": sealed_at,
+        })
+        previous = r_hash
+    if rows:
+        await db[Col.LEDGER].insert_many(rows)
+
+
+async def _verify(case_id: str) -> tuple[list[LedgerEntry], Optional[str]]:
+    db = get_db()
+    records = await db[Col.LEDGER].find({"case_id": case_id}, {"_id": 0}).sort("sequence", 1).to_list(1000)
+    entries: list[LedgerEntry] = []
+    prev_record_hash: Optional[str] = None
+    sealed_at = records[0]["sealed_at"] if records else None
+    for rec in records:
+        live = await db[Col.EVIDENCE].find_one({"evidence_id": rec["evidence_id"]}, {"_id": 0})
+        chain_linked = (rec.get("previous_hash") == prev_record_hash)
+        recomputed = payload_hash(live) if live else None
+        if live is None:
+            state, detail = "UNVERIFIABLE", "Sealed evidence is no longer present in the store."
+        elif recomputed != rec["sealed_payload_hash"]:
+            state, detail = "MISMATCH", "Stored evidence content differs from the sealed fingerprint (modified after sealing)."
+        elif not chain_linked:
+            state, detail = "MISMATCH", "Chain linkage broken: previous-record hash does not match (record re-ordered or removed)."
+        else:
+            state, detail = "VERIFIED", "Content hash and chain linkage both match."
+        entries.append(LedgerEntry(
+            sequence=rec["sequence"], evidence_id=rec["evidence_id"], title=rec.get("title", ""), kind=rec.get("kind", ""),
+            source_type=rec.get("source_type"), source_id=rec.get("source_id"), timestamp=rec.get("timestamp"),
+            dataset_version_id=rec.get("dataset_version_id"), provenance_source=rec.get("provenance_source"),
+            synthetic=bool(rec.get("synthetic", True)), stored_fingerprint=rec.get("stored_fingerprint"),
+            sealed_payload_hash=rec["sealed_payload_hash"], recomputed_payload_hash=recomputed,
+            previous_hash=rec.get("previous_hash"), record_hash=rec["record_hash"], chain_linked=chain_linked,
+            state=state, detail=detail,
+        ))
+        prev_record_hash = rec["record_hash"]
+    return entries, sealed_at
+
+
+def _chain_state(entries: list[LedgerEntry]) -> str:
+    if any(e.state == "MISMATCH" for e in entries):
+        return "MISMATCH"
+    if any(e.state == "UNVERIFIABLE" for e in entries) or not entries:
+        return "UNVERIFIABLE"
+    return "VERIFIED"
+
+
+@router.get("/{case_id}", response_model=LedgerResponse, summary="Evidence ledger with live verification")
+async def get_ledger(case_id: str):
+    await get_case_or_404(case_id)
+    await _seal(case_id)
+    entries, sealed_at = await _verify(case_id)
+    state = _chain_state(entries)
+    note = ("Append-only hash chain over this case's evidence. Each record seals a canonical SHA-256 of the "
+            "evidence and the previous record's hash. Verification recomputes both from current data.")
+    return LedgerResponse(
+        case_id=case_id, sealed_at=sealed_at, entry_count=len(entries), chain_state=state,
+        verified=sum(e.state == "VERIFIED" for e in entries), mismatched=sum(e.state == "MISMATCH" for e in entries),
+        unverifiable=sum(e.state == "UNVERIFIABLE" for e in entries), entries=entries, note=note, limitations=LIMITATIONS)
+
+
+@router.get("/{case_id}/verify", response_model=LedgerVerification, summary="Re-walk and verify the hash chain")
+async def verify_ledger(case_id: str):
+    await get_case_or_404(case_id)
+    await _seal(case_id)
+    entries, _ = await _verify(case_id)
+    return LedgerVerification(
+        case_id=case_id, chain_state=_chain_state(entries), entry_count=len(entries),
+        verified=sum(e.state == "VERIFIED" for e in entries), mismatched=sum(e.state == "MISMATCH" for e in entries),
+        unverifiable=sum(e.state == "UNVERIFIABLE" for e in entries),
+        broken_links=[e.sequence for e in entries if not e.chain_linked],
+        mismatched_evidence_ids=[e.evidence_id for e in entries if e.state == "MISMATCH"],
+        note="A VERIFIED chain means stored evidence is unchanged since sealing; it does not prove source authenticity.")

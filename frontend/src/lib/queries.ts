@@ -73,6 +73,12 @@ export function useArchiveScenario() {
   return useMutation({ mutationFn: api.archiveScenario, onSuccess: () => qc.invalidateQueries({ queryKey: ["scenarios"] }) });
 }
 
+export const useLedger = (caseId: string) =>
+  useQuery({ queryKey: ["ledger", caseId], queryFn: () => api.ledger(caseId), enabled: !!caseId, refetchOnWindowFocus: false });
+export const useReplay = (caseId: string) =>
+  useQuery({ queryKey: ["replay", caseId], queryFn: () => api.replay(caseId), enabled: !!caseId, staleTime: Infinity });
+export const useStability = () => useMutation({ mutationFn: api.stability });
+
 export function useRunDetection() {
   const qc = useQueryClient();
   return useMutation({

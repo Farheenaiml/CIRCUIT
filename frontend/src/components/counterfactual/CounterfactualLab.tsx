@@ -12,6 +12,7 @@ import { DEFAULT_PENALTY, DEFAULT_WEIGHTS, WeightControls, type Weights } from "
 import { EvidencePool } from "./EvidencePool";
 import { RankingCompare } from "./RankingCompare";
 import { ScenarioPanel } from "./ScenarioPanel";
+import { StabilityPanel } from "./StabilityPanel";
 
 function Lab({ caseId, analysisId: initial }: { caseId: string; analysisId: string }) {
   const [analysisId, setAnalysisId] = useState(initial);
@@ -37,7 +38,7 @@ function Lab({ caseId, analysisId: initial }: { caseId: string; analysisId: stri
     <div className="grid gap-6 xl:grid-cols-[360px_1fr]" data-testid="cf-lab">
       <div className="space-y-6">
         <WeightControls weights={weights} penalty={penalty} normalized={r?.weights} onWeights={(w) => { setActive(null); setWeights(w); }} onPenalty={(p) => { setActive(null); setPenalty(p); }} />
-        {r ? <EvidencePool pool={r.pool} disabled={disabled} onToggle={toggle} onRestoreAll={() => { setActive(null); setDisabled(new Set()); }} /> : <Skeleton className="h-64" />}
+        {r ? <EvidencePool pool={r.pool} disabled={disabled} linked={new Set(r.linked_refs)} onToggle={toggle} onRestoreAll={() => { setActive(null); setDisabled(new Set()); }} /> : <Skeleton className="h-64" />}
       </div>
       <div className="space-y-6">
         <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted">
@@ -46,6 +47,7 @@ function Lab({ caseId, analysisId: initial }: { caseId: string; analysisId: stri
         </div>
         {ev.error && <ErrorState error={ev.error} title="Recompute failed" onRetry={() => ev.mutate(req)} />}
         {r ? <RankingCompare r={r} pending={ev.isPending} /> : !ev.error && <Skeleton className="h-72" />}
+        <StabilityPanel analysisId={analysisId} />
         <ScenarioPanel caseId={caseId} current={req} activeId={active} onLoad={load} />
       </div>
     </div>

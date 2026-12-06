@@ -3,20 +3,20 @@ import { Link, NavLink, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft } from "lucide-react";
 import { useCaseDetail } from "@/lib/queries";
-import { cn, fmtDateTime } from "@/lib/utils";
-import { PhasePlaceholder } from "@/components/common/PhasePlaceholder";
+import { cn } from "@/lib/utils";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { OriginTag } from "@/components/common/OriginTag";
-import { InvestigationTimeline } from "@/components/common/InvestigationTimeline";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
 import { CounterfactualLab } from "@/components/counterfactual/CounterfactualLab";
+import { IncidentReplay } from "@/components/replay/IncidentReplay";
+import { EvidenceLedger } from "@/components/ledger/EvidenceLedger";
 
 const SUB = [
-  { to: "", label: "Workspace", phase: null },
-  { to: "/counterfactual", label: "Counterfactual", phase: null },
-  { to: "/replay", label: "Replay", phase: 7 },
-  { to: "/ledger", label: "Ledger", phase: 7 },
+  { to: "", label: "Workspace" },
+  { to: "/counterfactual", label: "Counterfactual" },
+  { to: "/replay", label: "Replay" },
+  { to: "/ledger", label: "Ledger" },
 ];
 
 export function CaseSubNav({ caseId, className }: { caseId: string; className?: string }) {
@@ -28,7 +28,7 @@ export function CaseSubNav({ caseId, className }: { caseId: string; className?: 
           {({ isActive }) => (
             <>
               {isActive && <motion.span layoutId={`case-subnav-${caseId}`} className="absolute inset-0 rounded-[5px] bg-elevated" />}
-              <span className="relative flex items-center gap-1.5">{s.label}{s.phase && <span className="font-mono text-[9.5px] text-muted">P{s.phase}</span>}</span>
+              <span className="relative">{s.label}</span>
             </>
           )}
         </NavLink>
@@ -76,15 +76,12 @@ export function ReplayPage() {
   return (
     <CaseModuleLayout>
       {(d) => (
-        <PhasePlaceholder phase={7} title="Incident replay" modules={["replay"]}
-          description="A time-synchronised playback of the incident: sensor traces, alarms, work orders and every reasoning step, scrubbed together like a flight-data recorder. Phase 1 shows the recorded events that will feed the replay."
-          capabilities={["Scrubbable playhead synced across all channels", "Reasoning steps appear at the moment their evidence becomes available", "Export a replay bundle for review boards"]}
-          contracts={["InvestigationCase.timeline", "AnomalyInterval", "EvidenceItem"]}>
-          <div className="panel p-6">
-            <h3 className="eyebrow mb-3">Recorded events available for replay</h3>
-            <InvestigationTimeline variant="log" events={d.case.timeline} />
-          </div>
-        </PhasePlaceholder>
+        <div className="space-y-4">
+          <p className="max-w-3xl text-[13px] leading-relaxed text-fg2">
+            A time-synchronised playback of the incident. Scrub the playhead to see sensor traces, anomaly intervals, recorded events and the evidence that existed at that moment. Later findings stay hidden until their own time.
+          </p>
+          <IncidentReplay caseId={d.case.id} />
+        </div>
       )}
     </CaseModuleLayout>
   );
@@ -94,25 +91,12 @@ export function LedgerPage() {
   return (
     <CaseModuleLayout>
       {(d) => (
-        <PhasePlaceholder phase={7} title="Evidence ledger" modules={["ledger"]}
-          description="An append-only, hash-chained record of every evidence addition, score change and reviewer action. The ledger chain is not built yet; below are the per-item content hashes (computed at seed time) that it will seal."
-          capabilities={["Sequential LedgerRecord entries with previous-hash linkage", "Tamper detection by recomputing the chain", "Signed export for auditors"]}
-          contracts={["LedgerRecord"]}>
-          <div className="panel overflow-hidden" data-testid="ledger-hash-table">
-            <div className="flex items-center justify-between border-b border-line px-5 py-3"><h3 className="eyebrow">Evidence content hashes</h3><OriginTag kind="computed" /></div>
-            <ul className="divide-y divide-line-soft">
-              {d.evidence.map((e) => (
-                <li key={e.evidence_id} className="grid gap-1 px-5 py-2.5 md:grid-cols-[120px_1fr_2fr] md:items-center md:gap-4">
-                  <span className="num text-[11.5px] text-fg2">{e.evidence_id}</span>
-                  <span className="truncate text-[12.5px] text-fg">{e.title}</span>
-                  <span className="num truncate text-[11px] text-muted">{e.content_hash}</span>
-                </li>
-              ))}
-            </ul>
-            {!d.evidence.length && <p className="p-5 text-[13px] text-muted">No evidence on this case.</p>}
-            <p className="border-t border-line px-5 py-3 font-mono text-[10.5px] text-muted">recorded {fmtDateTime(d.evidence[0]?.recorded_at)}</p>
-          </div>
-        </PhasePlaceholder>
+        <div className="space-y-4">
+          <p className="max-w-3xl text-[13px] leading-relaxed text-fg2">
+            An append-only, application-level hash chain over this case's evidence. Each record seals a canonical SHA-256 of the evidence plus the previous record's hash; verification recomputes both to detect modified evidence or a broken chain.
+          </p>
+          <EvidenceLedger caseId={d.case.id} />
+        </div>
       )}
     </CaseModuleLayout>
   );

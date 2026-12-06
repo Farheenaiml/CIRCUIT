@@ -18,9 +18,9 @@ const STEPS = [
 const CAPS = [
   { icon: GitBranch, title: "Evidence graph", body: "Hypotheses and observations linked with explicit polarity — never a black-box score.", phase: "Foundation live" },
   { icon: Scale, title: "Adversarial review", body: "Prosecutor, defender and judge agents argue each cause against the record.", phase: "Phase 5" },
-  { icon: FlaskConical, title: "Counterfactuals", body: "Would the trip still happen if this cause were removed? Test it.", phase: "Phase 6" },
-  { icon: History, title: "Incident replay", body: "Scrub through the failure with sensors, events and reasoning in sync.", phase: "Phase 7" },
-  { icon: ShieldCheck, title: "Evidence ledger", body: "Append-only, hash-chained record of every reasoning action.", phase: "Phase 7" },
+  { icon: FlaskConical, title: "Counterfactuals", body: "Would the trip still happen if this cause were removed? Test it.", phase: "Live" },
+  { icon: History, title: "Incident replay", body: "Scrub through the failure with sensors, events and reasoning in sync.", phase: "Live" },
+  { icon: ShieldCheck, title: "Evidence ledger", body: "Append-only, hash-chained record of every reasoning action.", phase: "Live" },
   { icon: FileCheck2, title: "Auditable reports", body: "Reports that cite evidence IDs and content hashes, not opinions.", phase: "Phase 8" },
 ];
 

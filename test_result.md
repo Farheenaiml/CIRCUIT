@@ -101,3 +101,85 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+## user_problem_statement
+CIRCUIT v2.0 Phase 5 — Evidence Ledger, Incident Replay, Rank Stability + critical correctness fixes. Reuse existing monochrome design, components, APIs; no new auth; no Fault Injection Lab / advanced reporting.
+
+backend:
+  - task: "Evidence Ledger: append-only SHA-256 hash chain + verification"
+    implemented: true
+    working: true
+    file: "backend/app/services/ledger.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "GET /api/ledger/{case_id} seals (idempotent) + verifies; /verify re-walks chain. Tamper detection confirmed via phase5_api_check.py (MISMATCH on modified evidence, VERIFIED after restore). 12 seeded entries chain-linked."
+  - task: "Incident Replay: time-gated bundle + snapshot endpoint"
+    implemented: true
+    working: true
+    file: "backend/app/services/replay.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "GET /api/replay/{case_id} + /at?t=. Evidence gated by available_at; post-trip inspection findings future_only; monotonic visibility; RETROSPECTIVE RECOMPUTATION disclaimer. Verified via phase5_api_check.py."
+  - task: "Rank Stability: ~300 reproducible perturbations"
+    implemented: true
+    working: true
+    file: "backend/app/services/stability.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "POST /api/stability/evaluate uses real score_inputs engine; deterministic per seed (confirmed identical counts across runs). Top-1/Top-3 frequencies labelled not-probabilities; seed+settings exposed."
+  - task: "AI citation fingerprint validation (never label unsupported VERIFIED)"
+    implemented: true
+    working: true
+    file: "backend/app/services/agents.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "validate() downgrades verified->interpretation when citation not resolvable or fails ledger fingerprint recheck (_tampered_ids). Confirmed: tampering EV-0142-001 downgrades its verified statement. Phase4 26/26 still pass."
+
+frontend:
+  - task: "Ledger / Replay / Stability UI + correctness fixes"
+    implemented: true
+    working: true
+    file: "frontend/src/components/ledger/EvidenceLedger.tsx, components/replay/IncidentReplay.tsx, components/counterfactual/StabilityPanel.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        -working: true
+        -agent: "main"
+        -comment: "Routes activated via CaseModules. Screenshots confirm Ledger table + state badges, Replay scrubber with masked traces/NOW marker/gated evidence, Stability bars. EvidencePool shows LINKED OFF; DatasetDetail resets runId on version switch. tsc + eslint clean."
+
+metadata:
+  created_by: "main_agent"
+  version: "5.0"
+  test_sequence: 0
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Evidence Ledger: append-only SHA-256 hash chain + verification"
+    - "Incident Replay: time-gated bundle + snapshot endpoint"
+    - "Rank Stability: ~300 reproducible perturbations"
+    - "AI citation fingerprint validation (never label unsupported VERIFIED)"
+    - "Ledger / Replay / Stability UI + correctness fixes"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+    -agent: "main"
+    -message: "Phase 5 complete. All 30 phase5_api_check.py checks pass; Phase3 (8) + Phase4 (26) regress clean. Test credentials: app has NO auth (all endpoints open). Seed case INV-2026-0142. If you tamper evidence directly in Mongo for ledger tests, RESTORE afterwards (POST /api/system/seed/reload) — use a fresh AsyncIOMotorClient per asyncio.run to avoid 'event loop closed'. Do NOT test Fault Injection Lab / Reports generation (out of scope, still placeholders)."

@@ -2,7 +2,7 @@ import type {
   ApiErrorBody, Asset, AssetSeries, CaseDetail, CaseSummary, DashboardSummary, DatasetDetail, EvidenceItem, Health,
   InvestigationReport, MaintenanceEvent, ModuleStatus, Page, PublicConfig, SensorDataset, AnomalyInterval,
   DatasetSeries, DetectionRequest, DetectionRun, DetectionRunDetail, RcaAnalysis, RcaRequest, ResolvedRecord,
-  AgentReview, CfRequest, CfResult, CfScenario,
+  AgentReview, CfRequest, CfResult, CfScenario, LedgerResponse, ReplayBundle, StabilityRequest, StabilityResult,
 } from "./types";
 
 const BACKEND = (import.meta.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
@@ -100,4 +100,8 @@ export const api = {
   saveScenario: (body: CfRequest & { name: string }) =>
     request<CfScenario>("/counterfactual/scenarios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   archiveScenario: (id: string) => request<void>(`/counterfactual/scenarios/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  ledger: (caseId: string) => request<LedgerResponse>(`/ledger/${encodeURIComponent(caseId)}`),
+  replay: (caseId: string) => request<ReplayBundle>(`/replay/${encodeURIComponent(caseId)}`),
+  stability: (body: StabilityRequest) =>
+    request<StabilityResult>("/stability/evaluate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, 120_000),
 };

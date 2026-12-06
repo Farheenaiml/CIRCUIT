@@ -47,6 +47,9 @@ function Meta({ r }: { r: AgentReview }) {
         <span>{fmtDateTime(r.created_at)}</span><span>· {r.id}</span>
       </div>
       {r.fallback_reason && <p>reason: {r.fallback_reason}</p>}
+      {v.downgraded && v.downgraded.length > 0 && (
+        <p className="text-amber" data-testid={`review-${r.role}-downgraded`}>{v.downgraded.length} claim(s) downgraded from verified (unsupported or failed fingerprint recheck)</p>
+      )}
       <p data-testid={`review-${r.role}-validation`}>
         citations {v.citations_valid}/{v.citations_checked} valid · {v.statements_kept}/{v.statements_received} statements kept
         {v.rejected_citations.length > 0 && <> · rejected {v.rejected_citations.join(", ")}</>}

@@ -57,10 +57,13 @@ export default function DatasetDetail() {
   const series = useDatasetSeries(id, version);
 
   useEffect(() => {
-    if (!runId && runs?.items[0]) {
-      setRunId(runs.items[0].id);
-    }
-  }, [runs, runId]);
+    if (!data) return;
+    const cur = version ?? data.dataset.current_version;
+    const vid = data.versions.find((x) => x.version === cur)?.id;
+    const matching = (runs?.items ?? []).filter((r) => r.dataset_version_id === vid);
+    if (!matching.length) { setRunId((prev) => (prev ? null : prev)); return; }
+    setRunId((prev) => (prev && matching.some((r) => r.id === prev) ? prev : matching[0].id));
+  }, [data, version, runs]);
 
   if (isLoading) return <LoadingSkeleton />;
   if (error || !data) return <ErrorState error={error} title="Dataset unavailable" onRetry={() => refetch()} />;

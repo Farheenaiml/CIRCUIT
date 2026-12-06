@@ -102,6 +102,7 @@ class CitationCheck(BaseModel):
     citations_valid: int
     rejected_citations: list[str]
     dropped: list[str] = Field(default_factory=list)
+    downgraded: list[str] = Field(default_factory=list)
 
 
 class InvestigatorReview(BaseDocument):

@@ -199,7 +199,7 @@ export interface AgentReview {
   id: string; analysis_id: string; case_id: string | null; role: "investigator" | "skeptic"; target_hypothesis_id: string | null;
   headline: string; statements: ReviewStatement[]; generator: "llm" | "deterministic_fallback"; model: string | null;
   fallback_reason: string | null; affects_scores: boolean; analysis_fingerprint: string; created_at: string;
-  validation: { statements_received: number; statements_kept: number; citations_checked: number; citations_valid: number; rejected_citations: string[]; dropped: string[] };
+  validation: { statements_received: number; statements_kept: number; citations_checked: number; citations_valid: number; rejected_citations: string[]; dropped: string[]; downgraded?: string[] };
 }
 
 export interface CfRequest { analysis_id: string; disabled_refs: string[]; weights?: Record<string, number>; penalty_weight?: number }
@@ -215,7 +215,7 @@ export interface CfDelta {
 export interface CfResult {
   analysis_id: string; case_id: string | null; engine: string; original: RankRow[]; modified: RankRow[]; deltas: CfDelta[];
   weights: Record<string, number>; penalty_weight: number; disabled_refs: string[]; unknown_refs: string[];
-  leader_changed: boolean; original_matches_stored: boolean; pool: PoolItem[];
+  leader_changed: boolean; original_matches_stored: boolean; linked_refs: string[]; pool: PoolItem[];
 }
 export interface CfScenario {
   id: string; case_id: string | null; analysis_id: string; name: string; disabled_refs: string[];
@@ -226,3 +226,44 @@ export interface PublicConfig {
   app_name: string; app_env: string; api_version: string; database_engine: string; database_name: string;
   storage_backend: string; max_upload_mb: number; seed_version: string | null; seed: number | null;
 }
+
+// ── Phase 5: Evidence Ledger ──
+export type VerifyState = "VERIFIED" | "MISMATCH" | "UNVERIFIABLE";
+export interface LedgerEntry {
+  sequence: number; evidence_id: string; title: string; kind: string; source_type: string | null; source_id: string | null;
+  timestamp: string | null; dataset_version_id: string | null; provenance_source: string | null; synthetic: boolean;
+  stored_fingerprint: string | null; sealed_payload_hash: string; recomputed_payload_hash: string | null;
+  previous_hash: string | null; record_hash: string; chain_linked: boolean; state: VerifyState; detail: string;
+}
+export interface LedgerResponse {
+  case_id: string; sealed_at: string | null; entry_count: number; chain_state: VerifyState;
+  verified: number; mismatched: number; unverifiable: number; entries: LedgerEntry[]; note: string; limitations: string[];
+}
+
+// ── Phase 5: Incident Replay ──
+export interface ReplayChannel { sensor_key: string; name: string; unit: string; values: (number | null)[] }
+export interface ReplayInterval { id: string; sensor_key: string; start: string; end: string; label: string; severity: string; description: string }
+export interface ReplayEvent { at: string; available_at: string | null; kind: string; category: string; label: string; ref_id: string | null }
+export interface ReplayEvidence {
+  evidence_id: string; title: string; kind: string; summary: string; polarity: string; available_at: string | null;
+  observed_start: string | null; observed_end: string | null; source_type: string | null; source_id: string | null;
+  content_hash: string | null; future_only: boolean;
+}
+export interface ReplayBundle {
+  case_id: string; window_start: string | null; window_end: string | null; trip_at: string | null;
+  sensors: { timestamps: string[]; downsample_step: number; channels: ReplayChannel[] };
+  intervals: ReplayInterval[]; events: ReplayEvent[]; evidence: ReplayEvidence[];
+  has_historical_snapshots: boolean; ranking_disclaimer: string;
+}
+
+// ── Phase 5: Rank Stability ──
+export interface StabilityFrequency {
+  hypothesis_id: string; title: string; base_rank: number; top1_count: number; top3_count: number;
+  top1_frequency: number; top3_frequency: number;
+}
+export interface StabilityResult {
+  analysis_id: string; case_id: string | null; trials: number; seed: number; settings: Record<string, unknown>;
+  base_leader: string | null; base_order: string[]; leader_changed_fraction: number;
+  frequencies: StabilityFrequency[]; label: string; note: string;
+}
+export interface StabilityRequest { analysis_id: string; trials?: number; seed?: number; weight_jitter?: number; drop_probability?: number }

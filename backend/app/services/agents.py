@@ -98,9 +98,12 @@ def _parse(raw: str) -> dict:
     return json.loads(m.group(0))
 
 
-def validate(payload: dict, allowed: set[str], fact_text: str, hyp_ids: frozenset = frozenset(), check_numbers: bool = True) -> tuple[list[ReviewStatement], CitationCheck]:
+def validate(payload: dict, allowed: set[str], fact_text: str, hyp_ids: frozenset = frozenset(), check_numbers: bool = True,
+             resolvable: Optional[set] = None, tampered: Optional[set] = None) -> tuple[list[ReviewStatement], CitationCheck]:
+    resolvable = resolvable if resolvable is not None else set(allowed)
+    tampered = tampered or set()
     raw = payload.get("statements") or []
-    kept, rejected, dropped, checked, valid = [], [], [], 0, 0
+    kept, rejected, dropped, downgraded, checked, valid = [], [], [], [], 0, 0
     for s in raw[:MAX_STATEMENTS * 2]:
         text = str(s.get("text") or "").strip()
         typ = s.get("type") if s.get("type") in ("verified", "interpretation", "uncertainty") else "interpretation"
@@ -122,11 +125,20 @@ def validate(payload: dict, allowed: set[str], fact_text: str, hyp_ids: frozense
         if unsupported:
             dropped.append(f"Unsupported number(s) {', '.join(unsupported)}: {text[:90]}")
             continue
+        # A claim may only be labelled VERIFIED if every cited ID resolves to a stored record
+        # and none of those records failed their fingerprint recheck. Otherwise it is an interpretation.
+        if typ == "verified":
+            unresolved = [c for c in good if c not in resolvable]
+            tampered_cited = [c for c in good if c in tampered]
+            if unresolved or tampered_cited:
+                typ = "interpretation"
+                why = "fingerprint mismatch " + ", ".join(tampered_cited) if tampered_cited else "citation not resolvable to stored evidence"
+                downgraded.append(f"verified->interpretation ({why}): {text[:80]}")
         kept.append(ReviewStatement(text=text, type=typ, category=s.get("category"), citations=good, hypothesis_refs=hrefs, rejected_citations=bad))
         if len(kept) >= MAX_STATEMENTS:
             break
     return kept, CitationCheck(statements_received=len(raw), statements_kept=len(kept), citations_checked=checked,
-                               citations_valid=valid, rejected_citations=sorted(set(rejected)), dropped=dropped)
+                               citations_valid=valid, rejected_citations=sorted(set(rejected)), dropped=dropped, downgraded=downgraded)
 
 
 def fallback(a: RcaAnalysis, role: str) -> dict:
@@ -162,6 +174,21 @@ async def _llm(role: str, facts: dict, session: str) -> dict:
     return _parse(reply)
 
 
+async def _tampered_ids(a: RcaAnalysis) -> set:
+    """Recheck evidence fingerprints via the ledger seal; returns evidence IDs that fail verification."""
+    if not a.case_id:
+        return set()
+    from app.services.ledger import _seal, payload_hash
+    db = get_db()
+    await _seal(a.case_id)
+    out = set()
+    for r in await db[Col.LEDGER].find({"case_id": a.case_id}, {"_id": 0}).to_list(1000):
+        live = await db[Col.EVIDENCE].find_one({"evidence_id": r["evidence_id"]}, {"_id": 0})
+        if live is None or payload_hash(live) != r["sealed_payload_hash"]:
+            out.add(r["evidence_id"])
+    return out
+
+
 @router.post("/reviews", response_model=InvestigatorReview, status_code=201, summary="Generate an Investigator or Skeptic review of an RCA analysis")
 async def create_review(req: ReviewRequest):
     a = await get_analysis(req.analysis_id)
@@ -181,12 +208,14 @@ async def create_review(req: ReviewRequest):
                 log.warning("agent LLM failed: %s", type(e).__name__)
                 payload, gen, reason = fallback(a, req.role), "deterministic_fallback", f"LLM unavailable ({type(e).__name__})"
     allowed = {c.ref_id for h in a.hypotheses for c in h.citations}
+    resolvable = set(records.keys())
+    tampered = await _tampered_ids(a) if a.hypotheses else set()
     fact_text = json.dumps(_facts(a, records), default=str) if a.hypotheses else ""
     hyp_ids = frozenset(h.hypothesis_id for h in a.hypotheses)
-    statements, check = validate(payload, allowed, fact_text, hyp_ids, gen == "llm")
+    statements, check = validate(payload, allowed, fact_text, hyp_ids, gen == "llm", resolvable, tampered)
     if gen == "llm" and not statements and a.hypotheses:
         payload, gen, reason = fallback(a, req.role), "deterministic_fallback", "LLM output failed citation validation"
-        statements, check = validate(payload, allowed, fact_text, hyp_ids, False)
+        statements, check = validate(payload, allowed, fact_text, hyp_ids, False, resolvable, tampered)
     r = InvestigatorReview(id=rid, analysis_id=a.id, case_id=a.case_id, role=req.role, target_hypothesis_id=a.hypotheses[0].hypothesis_id if a.hypotheses else None,
                            headline=str(payload.get("headline") or "")[:240], statements=statements, validation=check, generator=gen,
                            model=f"{MODEL[0]}/{MODEL[1]}" if gen == "llm" else None, fallback_reason=reason,

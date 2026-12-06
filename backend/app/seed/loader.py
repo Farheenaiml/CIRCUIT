@@ -21,19 +21,25 @@ async def load_seed(force: bool = False) -> dict:
     if meta and meta.get("version") == seed.SEED_VERSION and not force:
         return {"status": "already_loaded", "version": seed.SEED_VERSION}
 
+    # Build everything in memory first so generator errors never leave the DB half-cleared.
+    cases = seed.build_cases()
+    series = seed.build_series()
+    evidence = seed.build_evidence()
+    hypotheses = seed.build_hypotheses(evidence)
+    # Clear the marker first: if loading fails midway, the next startup re-seeds automatically.
+    await db[Col.META].delete_one({"key": "seed"})
+
     for col in SEEDED_COLLECTIONS:
         await db[col].delete_many({"synthetic": True} if col != Col.SERIES else {"origin": "synthetic_seed"})
     seed_ids = [f"DS-{a['tag'].replace('-', '')}-SEED" for a in seed.ASSETS]
     for col, field in ((Col.DATASETS, "id"), (Col.VERSIONS, "dataset_id")):
         await db[col].delete_many({field: {"$in": seed_ids}})
 
-    cases = seed.build_cases()
     open_by_asset: dict[str, list[str]] = {}
     for c in cases:
         if c["status"] != "closed":
             open_by_asset.setdefault(c["asset_id"], []).append(c["id"])
 
-    series = seed.build_series()
     for a in seed.ASSETS:
         asset = Asset(**a, open_case_ids=open_by_asset.get(a["id"], []), provenance=seed.prov("seed:asset_registry"))
         await db[Col.ASSETS].insert_one(asset.to_mongo())
@@ -54,10 +60,9 @@ async def load_seed(force: bool = False) -> dict:
         await db[Col.MAINTENANCE].insert_one(MaintenanceEvent(**m, provenance=seed.prov("seed:cmms")).to_mongo())
     for an in seed.ANOMALIES:
         await db[Col.ANOMALIES].insert_one(AnomalyInterval(**an, case_id=seed.CASE_ID).to_mongo())
-    evidence = seed.build_evidence()
     for e in evidence:
         await db[Col.EVIDENCE].insert_one(EvidenceItem(**e).to_mongo())
-    for hyp in seed.build_hypotheses(evidence):
+    for hyp in hypotheses:
         await db[Col.HYPOTHESES].insert_one(Hypothesis(**hyp).to_mongo())
     for c in cases:
         await db[Col.CASES].insert_one(InvestigationCase(**c).to_mongo())

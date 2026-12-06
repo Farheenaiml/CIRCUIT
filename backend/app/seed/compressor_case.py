@@ -6,7 +6,7 @@ import random
 from datetime import datetime, timedelta, timezone
 
 SEED = 42
-SEED_VERSION = "seed-v1.0"
+SEED_VERSION = "seed-v1.1"
 T0 = datetime(2026, 1, 12, 0, 0, tzinfo=timezone.utc)
 CASE_ID = "INV-2026-0142"
 TRIP_H = 60.0
@@ -72,7 +72,7 @@ def _c201_value(key: str, t: float, rng: random.Random) -> float:
     n = rng.gauss(0, 1)
     if t >= TRIP_H:
         dt = t - TRIP_H
-        idle = {"discharge_temp": 35 + 57 * math.exp(-dt / 2.5), "vibration_nde": 0.15, "discharge_pressure": 1.0,
+        idle = {"discharge_temp": 35 + 69.5 * math.exp(-dt / 2.5), "vibration_nde": 0.15, "discharge_pressure": 1.0,
                 "oil_pressure": 0.4 if dt > 0.5 else 2.0, "motor_current": 0.0}
         return round(idle[key] + abs(n) * 0.05, 3)
     ramp = lambda start, end: max(0.0, min(1.0, (t - start) / (end - start)))

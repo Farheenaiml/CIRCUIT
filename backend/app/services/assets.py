@@ -1,13 +1,14 @@
 from datetime import datetime
 from typing import Optional
+import uuid
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
-from app.contracts.assets import Asset, AssetStatus, MaintenanceEvent
+from app.contracts.assets import Asset, AssetStatus, MaintenanceEvent, MaintenanceEventIn
 from app.contracts.common import DataOrigin, Page
-from app.core.db import Col, get_db
-from app.core.errors import NotFound
+from app.core.db import Col, get_db, transaction
+from app.core.errors import AppError, NotFound
 
 router = APIRouter(prefix="/assets", tags=["assets"])
 
@@ -49,6 +50,57 @@ async def list_assets(status: Optional[AssetStatus] = None, q: Optional[str] = N
 @router.get("/{asset_id}", response_model=Asset, summary="Asset detail")
 async def get_asset(asset_id: str):
     return await get_asset_or_404(asset_id)
+
+
+async def _store_maintenance(asset_id: str, req: MaintenanceEventIn, inspection: bool) -> MaintenanceEvent:
+    db = get_db()
+    await get_asset_or_404(asset_id)
+    if inspection != (req.event_type == "inspection"):
+        expected = "inspection" if inspection else "a non-inspection maintenance type"
+        raise AppError(422, "record_type_mismatch", f"This endpoint accepts only {expected} records.")
+
+    case = None
+    if req.case_id:
+        case = await db[Col.CASES].find_one({"id": req.case_id})
+        if not case:
+            raise NotFound("investigation", req.case_id)
+        if case["asset_id"] != asset_id:
+            raise AppError(422, "asset_case_mismatch", "The investigation belongs to a different asset.")
+
+    dataset_version_id = req.dataset_version_id
+    if dataset_version_id:
+        version = await db[Col.VERSIONS].find_one({"id": dataset_version_id})
+        if not version:
+            raise NotFound("dataset_version", dataset_version_id)
+        dataset = await db[Col.DATASETS].find_one({"id": version["dataset_id"]})
+        if not dataset or dataset.get("asset_id") != asset_id:
+            raise AppError(422, "asset_dataset_mismatch", "The dataset version is not associated with this asset.")
+        if case and case.get("dataset_id") != version["dataset_id"]:
+            raise AppError(422, "case_dataset_mismatch", "The dataset version does not belong to this investigation.")
+
+    record_id = req.id or f"MR-{uuid.uuid4().hex[:8].upper()}"
+    if await db[Col.MAINTENANCE].find_one({"id": record_id}):
+        raise AppError(409, "record_id_exists", f"Maintenance record '{record_id}' already exists.")
+    event = MaintenanceEvent(
+        id=record_id, asset_id=asset_id, performed_at=req.performed_at, work_order=req.work_order,
+        event_type=req.event_type, description=req.description, technician=req.technician, parts=req.parts,
+        case_id=req.case_id, dataset_version_id=dataset_version_id, synthetic=req.synthetic, provenance=req.provenance,
+    )
+    async with transaction(db):
+        await db[Col.MAINTENANCE].insert_one(event.to_mongo())
+    return event
+
+
+@router.post("/{asset_id}/maintenance", response_model=MaintenanceEvent, status_code=201, summary="Ingest an asset maintenance record")
+async def ingest_maintenance(asset_id: str, req: MaintenanceEventIn):
+    if req.event_type == "inspection":
+        raise AppError(422, "record_type_mismatch", "Use the inspections endpoint for inspection findings.")
+    return await _store_maintenance(asset_id, req, inspection=False)
+
+
+@router.post("/{asset_id}/inspections", response_model=MaintenanceEvent, status_code=201, summary="Ingest an asset inspection finding")
+async def ingest_inspection(asset_id: str, req: MaintenanceEventIn):
+    return await _store_maintenance(asset_id, req, inspection=True)
 
 
 @router.get("/{asset_id}/series", response_model=AssetSeries, summary="Sensor series for an asset")

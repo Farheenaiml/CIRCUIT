@@ -1,142 +1,207 @@
-# CIRCUIT v2.0 — The Flight Recorder for Machine Downtime
+# CIRCUIT
+
+### Explainable anomaly detection and root-cause analysis for industrial assets
 
 > Other tools give you an answer. CIRCUIT gives you an argument you can audit.
 
-**Phase 1 of 8 — Foundation.** React + TypeScript (Vite) frontend, FastAPI backend, persistent MongoDB data model, design system and one reproducible SYNTHETIC compressor investigation. Phase 2–8 analytics (preprocessing, detection, retrieval, scoring, agents, counterfactuals, replay, ledger, benchmark, report generation) have contracts and routes but are **not implemented**, and the UI labels them "Coming in Phase X".
+CIRCUIT is a research and demonstration application for exploring industrial
+anomaly detection and evidence-based root-cause analysis. It pairs a React and
+TypeScript interface with a FastAPI service, supports a local SQLite demo and
+MongoDB deployments, and keeps evidence provenance visible throughout an
+investigation.
 
-## Repository layout
+**Status:** Research/demo software. CIRCUIT has not been validated for
+production, industrial operations, or safety-critical decisions. It has no
+application authentication or authorization.
 
+## What it does
+
+- Ingests sensor CSV files, associates them with assets, versions datasets, and
+  reports data-quality and timestamp-normalization results.
+- Runs Robust Z-score and Isolation Forest anomaly detectors against an
+  operating baseline, with trip-aware scoring.
+- Retrieves evidence using TF-IDF, local semantic embeddings, or hybrid
+  retrieval when the embedding model is available.
+- Produces deterministic, evidence-linked root-cause rankings with supporting
+  and contradicting records, scoped by asset, dataset version, and time.
+- Supports Investigator and Skeptic reviews, counterfactual rescoring, an
+  append-only hash-linked evidence ledger, incident replay, and rank-stability
+  analysis.
+- Generates JSON and PDF reports and includes an in-memory synthetic fault
+  evaluation lab.
+
+All bundled seed data and test fixtures are synthetic. Rankings describe
+evidence fit; they are not probabilities, causal proof, or engineering
+recommendations. The hybrid retrieval benchmark is a small synthetic
+demonstration, not evidence of industrial accuracy.
+
+## Architecture
+
+```text
+frontend/                     React 19, TypeScript, Vite
+  src/pages/                  Application workflows
+  src/components/             Shared UI and domain components
+  src/lib/                    API client, types, and query hooks
+
+backend/                      FastAPI application
+  main.py                     Application entrypoint
+  app/contracts/              Pydantic API contracts
+  app/core/                   Configuration, database adapters, errors
+  app/analytics/              Preprocessing, detection, retrieval, RCA
+  app/seed/                   Deterministic synthetic demo data
+  app/services/               API workflows and business logic
+  tests/                      Isolated tests and synthetic fixtures
 ```
-backend/
-  main.py                 FastAPI app (entrypoint: uvicorn main:app)
-  server.py               Re-export of main.app (used by the hosted supervisor)
-  requirements.txt  .env.example
-  app/
-    core/                 config (env), db (MongoDB/motor), errors (structured error envelope)
-    contracts/            Pydantic v2 shared request/response contracts
-      common.py           BaseDocument, Provenance, ErrorResponse, Page[T], ModuleStatus
-      assets.py           Asset, SensorChannel, SensorSeries, MaintenanceEvent
-      data.py             SensorDataset, DatasetVersion, DataQualityReport, TransformationLog
-      evidence.py         EvidenceItem, SourceReference, AnomalyInterval
-      investigation.py    InvestigationCase, Hypothesis, AgentReview, InvestigationReport, CaseDetail
-      advanced.py         CounterfactualScenario, StabilityRun, LedgerRecord, BenchmarkRun
-    seed/                 compressor_case.py (deterministic generator, seed 42), loader.py (idempotent)
-    services/             one module per service boundary; planned.py = status-only Phase 2–8 routers
-  storage/                local file storage (created at runtime, git-ignored)
-frontend/
-  index.html vite.config.ts tsconfig.json tailwind.config.js package.json .env.example
-  public/images/          optimised local photography (Unsplash License)
-  src/lib                 api.ts (typed client), types.ts (contract mirror), queries.ts (TanStack Query)
-  src/store/ui.ts         Zustand UI state
-  src/components/layout   AppShell, Sidebar, Topbar, CommandPalette
-  src/components/common   MetricCard, AssetCard, SensorChart, EvidenceCard, HypothesisCard, InvestigationTimeline,
-                          StatusBadge, OriginTag, EmptyState, LoadingSkeleton, ErrorState, EvidenceDrawer,
-                          AnimatedTabs, EvidenceGraph, PhasePlaceholder, PageHeader, AnimatedNumber
-  src/components/ui       shadcn-style primitives (Button, Switch)
-  src/pages               one file per route
-```
+
+The browser calls the API under `/api`. The backend selects either MongoDB or
+SQLite explicitly; SQLite is not a silent fallback when MongoDB is unavailable.
+Uploaded files and generated report artifacts are stored in the configured
+filesystem directory, separately from database records.
+
+## Requirements
+
+- Python 3.11 or newer
+- Node.js 18 or newer
+- Yarn 1.22.22 (the version declared by `frontend/package.json`)
 
 ## Run locally
 
-Prerequisites: Node.js 18+, Python 3.11+, MongoDB 6+ (local or remote URL).
+The example configuration uses SQLite for a self-contained demo. It creates
+local database and upload files under `backend/storage/`; those files are
+ignored by Git.
 
-### Backend
+### 1. Start the backend
 
 ```bash
 cd backend
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env                                   # adjust MONGO_URL / DB_NAME
-uvicorn main:app --reload                              # http://localhost:8000
+cp .env.example .env
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The SYNTHETIC seed loads automatically on first start. API docs: http://localhost:8000/api/docs · OpenAPI: `/api/openapi.json`.
+On Windows PowerShell, activate the environment with
+`.venv\Scripts\Activate.ps1`.
 
-`requirements.txt` is a full environment freeze; the minimal set is `fastapi uvicorn motor pymongo pydantic python-dotenv python-multipart pandas`.
+The bundled seed is synthetic and is loaded automatically. The local SQLite
+database is persistent between restarts; remove it only when you intend to reset
+your local demo. The API health check and interactive API documentation are
+available at:
 
-### Frontend
+- `http://127.0.0.1:8000/api/health`
+- `http://127.0.0.1:8000/api/docs`
+
+### 2. Start the frontend
+
+In another terminal:
 
 ```bash
 cd frontend
-cp .env.example .env            # REACT_APP_BACKEND_URL=http://localhost:8000
-npm install                     # or: yarn
-npm run dev                     # http://localhost:5173
+cp .env.example .env
+yarn install --frozen-lockfile
+yarn dev --host 127.0.0.1
 ```
 
-Other scripts: `npm run typecheck`, `npm run build` (output: `frontend/build`), `npm run preview`.
-The backend `CORS_ORIGINS` must include the frontend origin (comma-separated, or `*`).
+Open the Vite URL printed in the terminal (by default,
+`http://localhost:5173`). The example backend CORS configuration allows both
+`localhost:5173` and `127.0.0.1:5173`.
 
-## Environment variables
+## Configuration
 
-| Variable | Where | Required | Purpose |
-|---|---|---|---|
-| `MONGO_URL` | backend | yes | MongoDB connection string |
-| `DB_NAME` | backend | yes | Database name |
-| `STORAGE_DIR` | backend | yes | File storage directory (relative paths resolve from `backend/`) |
-| `CORS_ORIGINS` | backend | no (`*`) | Allowed origins |
-| `APP_ENV` | backend | no | Environment label |
-| `MAX_UPLOAD_MB` | backend | no (50) | Upload size limit |
-| `REACT_APP_BACKEND_URL` | frontend | yes | Backend base URL (without `/api`) |
+Copy the relevant `.env.example` to `.env` for local development. Never commit
+`.env` files or put credentials in frontend variables; frontend environment
+values are exposed to browser code.
 
-No credentials are hardcoded. Phase 1 has no authentication.
+### Backend
 
-## API (all under `/api`)
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_BACKEND` | `sqlite` or `mongodb`. The application default is `mongodb`; the checked-in local example explicitly selects `sqlite`. |
+| `SQLITE_DATABASE_PATH` | SQLite database path. Relative paths resolve from `backend/`. |
+| `STORAGE_DIR` | Required directory for uploaded CSVs and generated report files. Relative paths resolve from `backend/`. |
+| `MONGO_URL` | MongoDB connection string, required only when `DATABASE_BACKEND=mongodb`. Keep credentials private. |
+| `DB_NAME` | MongoDB database name, required only in MongoDB mode. |
+| `CORS_ORIGINS` | Comma-separated browser origins allowed by the backend. Use explicit local origins; do not use `*` for a public deployment. |
+| `MAX_UPLOAD_MB` | Maximum upload size in megabytes; defaults to `50`. |
+| `APP_ENV` | Environment label; defaults to `development`. |
 
-Errors always return `{"error": {"code", "message", "details", "request_id"}}`.
+The optional LLM review adapter used in the original hosted environment is not
+included in the public dependency set. Deterministic Investigator and Skeptic
+reviews work without it. Requests for LLM reviews use the application's
+deterministic fallback when the optional adapter is unavailable.
 
-| Method | Path | Notes |
-|---|---|---|
-| GET | `/health` | service + DB ping |
-| GET | `/system/config` | non-secret runtime config |
-| GET | `/system/modules` | 16 service boundaries with phase + status |
-| POST | `/system/seed/reload` | reload SYNTHETIC seed (seeded records only) |
-| GET | `/dashboard/summary` | aggregates computed from stored records |
-| GET | `/assets`, `/assets/{id}` | `?status=&q=` |
-| GET | `/assets/{id}/series` | `?sensors=a,b&max_points=` |
-| GET | `/assets/{id}/maintenance` | |
-| POST | `/ingestion/datasets` | multipart `file` (.csv), `name`, optional `asset_id` |
-| GET | `/ingestion/datasets`, `/ingestion/datasets/{id}` | versions, quality report, transformation log, preview |
-| GET | `/investigations`, `/investigations/{id}`, `/investigations/{id}/hypotheses` | |
-| GET | `/evidence`, `/evidence/{evidence_id}` | `?case_id=&hypothesis_id=&polarity=` |
-| GET | `/anomaly/intervals` | seeded labels only |
-| GET | `/reports` | listing only |
-| GET | `/{preprocessing,log-extraction,retrieval,knowledge-graph,rca-scoring,agents,counterfactual,stability,replay,ledger,benchmark}/status` | planned modules |
+### Frontend
 
-## Phase 2 — anomaly detection
+| Variable | Purpose |
+| --- | --- |
+| `REACT_APP_BACKEND_URL` | Backend base URL without `/api`; use `http://127.0.0.1:8000` for the local demo. On supported hosted preview origins, the client uses same-origin `/api` requests. |
 
-- `POST /api/anomaly/runs` `{dataset_id, version?, detector: "robust_z"|"isolation_forest", threshold?, baseline_fraction=0.4, smoothing_window=3, case_id?, trip_at?}` → run, intervals and score series. `GET /api/anomaly/runs?dataset_id=&case_id=`, `GET /api/anomaly/runs/{id}`.
-- `GET /api/ingestion/datasets/{id}/series?version=` → preprocessed UTC series plus lineage. Upload with form field `dataset_id` to add a new version to an uploaded dataset.
-- Preprocessing (`app/analytics/preprocessing.py`): Unix epoch (s/ms/µs/ns, inferred by magnitude) or ISO → UTC, numeric coercion, chronological sort, duplicate-timestamp averaging, time interpolation (max 3 gaps), optional trailing rolling median. Every step is recorded as lineage.
-- Detectors (`app/analytics/detectors.py`): the baseline is the earliest `baseline_fraction` of operating rows before the trip, and all statistics are fitted only there. Robust Z = (x − median)/(1.4826·MAD), falling back to mean absolute deviation or std; constant channels are skipped with a reason. Isolation Forest (200 trees, `random_state=42`) is trained on baseline rows, and its threshold is a quantile of the baseline scores.
-- Shutdown rows (≥50% of sensors below baseline at z < −6) and all rows after the trip are excluded from fault scoring. They are reported as `shutdown` intervals, never as faults. Fault intervals are labelled `pre_trip` / `post_trip`.
-- Sensor contribution = each sensor's share of summed |robust z| inside flagged points. This is a statistic, not a causal attribution.
+## Tests and builds
 
+Backend tests are configured to use temporary SQLite storage and prevent
+network access; do not override these safeguards to point tests at a hosted
+database.
 
-## Phase 3 — evidence-based RCA
+```bash
+cd backend
+python -m pytest -q
 
-- `POST /api/rca/analyses` `{case_id}` (latest detector run), `{case_id, use_seeded_labels:true}` or `{run_id}` (uploaded dataset → limited-confidence signature findings).
-- `GET /api/rca/analyses`, `/api/rca/analyses/{id}`, `/api/rca/method` (weights, rules), `/api/rca/retrieve?case_id=&q=`, `/api/rca/records/{ref_id}`.
-- Score: `final = (0.20·T + 0.30·S + 0.20·M + 0.30·R) × (1 − 0.6·C)`. Sensor flags are association, not causation.
-- Tests: `cd backend && python -m pytest tests/test_rca_phase3.py -q`.
+cd ../frontend
+yarn typecheck
+yarn build
+```
 
-## Phase 4 — AI review & counterfactual lab
+To reproduce the isolated hybrid retrieval benchmark from `backend/` when its
+embedding model is already cached locally:
 
-- `POST /api/agents/reviews` `{analysis_id, role: investigator|skeptic, mode: llm|deterministic}`; `GET /api/agents/reviews`.
-- `POST /api/counterfactual/evaluate`, `/api/counterfactual/scenarios` (POST, GET, GET /{id}, DELETE = soft archive).
-- LLM reviews never change RCA scores. Tests: `python backend/tests/phase4_api_check.py <BASE_URL>`.
+```bash
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
+  python -m app.analytics.retrieval_evaluation
+```
 
-## Data honesty
+The benchmark uses a small synthetic corpus. Its scores and single-run latency
+measurements should not be interpreted as production performance or
+generalization results.
 
-- Seeded records carry `synthetic: true` and `provenance` (`generator`, `seed: 42`).
-- Hypothesis `prior_score` and evidence `contribution` are hand-set **seeded priors** (`*_basis = "seeded_prior"`), tagged `SEEDED PRIOR` in the UI.
-- Anomaly intervals are seeded labels (`method = "seeded_label"`, `score = null`).
-- Tagged `COMPUTED`: dataset quality checks, SHA-256 file fingerprints, evidence content hashes, dashboard counts.
-- Nothing is randomised per request; the generator runs once with `random.Random(42)`.
+## API overview
 
-## Design system
+All endpoints are mounted under `/api`. Structured errors follow the
+`{"error":{"code","message","details","request_id"}}` shape.
 
-Tokens (`frontend/tailwind.config.js`): bg `#0B0B0C`, surface `#141416`, card `#1C1C1F`, elevated `#252528`, line `#303034`, fg `#F5F5F4`, fg2 `#A1A1AA`, muted `#71717A`, amber `#D4A24C`, crit `#C0504D`, ok `#6FA58A`. Type: Geist + JetBrains Mono. Motion honours `prefers-reduced-motion` and the in-app Settings override.
+| Area | Representative endpoints |
+| --- | --- |
+| Health and dashboard | `GET /health`, `/system/config`, `/system/modules`, `/dashboard/summary` |
+| Assets and data | `/assets`, `/assets/{id}`, `/assets/{id}/series`, `/ingestion/datasets`, `/ingestion/datasets/{id}` |
+| Detection | `/anomaly/runs`, `/anomaly/runs/{id}`, `/anomaly/intervals` |
+| RCA and evidence | `/rca/analyses`, `/rca/retrieve`, `/rca/records/{ref_id}`, `/rca/method` |
+| Reviews and counterfactuals | `/agents/reviews`, `/counterfactual/evaluate`, `/counterfactual/scenarios` |
+| Ledger and replay | `/ledger/{case_id}`, `/ledger/{case_id}/verify`, `/ledger/{case_id}/seal`, `/replay/{case_id}` |
+| Stability and reports | `/stability/evaluate`, `/reports`, `/reports/{id}/download` |
+| Synthetic fault evaluation | `/benchmark/status`, `/benchmark/evaluate` |
 
-## Image credits
+For complete request and response schemas, run the backend and open `/api/docs`.
 
-Photography from Unsplash (Unsplash License), stored locally in `frontend/public/images/` with a monochrome treatment.
+## Data, safety, and deployment boundaries
+
+- The bundled asset, incident, and maintenance records are synthetic.
+- Detector flags and sensor contributions indicate statistical association,
+  not causation. RCA scores rank evidence fit and are not probabilities.
+- Replay is retrospective; stability results describe tested perturbations,
+  not confidence or likelihood.
+- SQLite is intended for local demos and tests, not high-volume or
+  high-concurrency production use.
+- CIRCUIT has no authentication or authorization layer and has not undergone a
+  formal security, privacy, or production-readiness review.
+- Do not expose this application publicly as-is, connect it to machine-control
+  systems, or use its output for safety-critical decisions.
+
+## Project documentation
+
+- [Architecture](./ARCHITECTURE.md)
+- [Local demo and deployment boundaries](./DEPLOYMENT_GUIDE.md)
+- [Feature verification](./FEATURE_VERIFICATION.md)
+- [Known limitations](./KNOWN_LIMITATIONS.md)
+- [Hybrid retrieval benchmark](./CIRCUIT_HYBRID_RAG_BENCHMARK.md)
+- [Demo script](./CIRCUIT_DEMO_SCRIPT.md) and [checklist](./CIRCUIT_DEMO_CHECKLIST.md)
+- [Publication checklist](./CIRCUIT_PUBLICATION_CHECKLIST.md)

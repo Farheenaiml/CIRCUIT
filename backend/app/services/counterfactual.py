@@ -11,7 +11,7 @@ from app.contracts.common import Page
 from app.contracts.rca import RcaAnalysis, RcaRequest
 from app.contracts.review import CfDelta, CfRequest, CfResult, CfScenario, CfScenarioCreate, PoolItem, RankRow
 from app.core.db import Col, get_db
-from app.core.errors import NotFound
+from app.core.errors import AppError, NotFound
 from app.services.rca import expand_excluded, gather_inputs, score_inputs
 
 router = APIRouter(prefix="/counterfactual", tags=["counterfactual"])
@@ -49,10 +49,16 @@ def _pool(inp: dict, res: dict) -> list[PoolItem]:
 
 async def evaluate(req: CfRequest) -> CfResult:
     a = await get_analysis(req.analysis_id)
-    inp = await gather_inputs(RcaRequest(case_id=a.case_id, run_id=a.run_id, use_seeded_labels=a.anomaly_source == "seeded_label"))
+    inp = await gather_inputs(RcaRequest(
+        case_id=a.case_id, run_id=a.run_id, dataset_version_id=a.dataset_version_id,
+        use_seeded_labels=a.anomaly_source == "seeded_label",
+    ))
     original = await run_in_threadpool(score_inputs, inp)
     known = {d.ref_id for d in inp["docs"]} | set(inp["ctx"].interval_meta)
-    disabled = sorted({r for r in req.disabled_refs if r in known})
+    unknown = sorted(set(req.disabled_refs) - known)
+    if unknown:
+        raise AppError(422, "unsupported_evidence_reference", "One or more disabled references are not in this analysis evidence pool.", unknown)
+    disabled = sorted(set(req.disabled_refs))
     modified = await run_in_threadpool(score_inputs, inp, req.weights, req.penalty_weight, frozenset(disabled))
     linked = sorted(expand_excluded(inp["docs"], frozenset(disabled)) - set(disabled))
     orig_by = {h["hypothesis_id"]: h for h in original["hypotheses"]}
@@ -67,7 +73,7 @@ async def evaluate(req: CfRequest) -> CfResult:
     lead = lambda r: r["hypotheses"][0]["hypothesis_id"] if r["hypotheses"] else None
     return CfResult(analysis_id=a.id, case_id=a.case_id, original=_rows(original), modified=_rows(modified), deltas=deltas,
                     weights={k: round(v, 4) for k, v in modified["weights"].items()}, penalty_weight=modified["penalty_weight"],
-                    disabled_refs=disabled, linked_refs=linked, unknown_refs=sorted(set(req.disabled_refs) - known), leader_changed=lead(original) != lead(modified),
+                    disabled_refs=disabled, linked_refs=linked, unknown_refs=[], leader_changed=lead(original) != lead(modified),
                     original_matches_stored=stored == [(h["hypothesis_id"], h["score"]) for h in original["hypotheses"]], pool=_pool(inp, original))
 
 

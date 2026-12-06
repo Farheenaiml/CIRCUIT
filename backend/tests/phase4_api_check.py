@@ -1,4 +1,9 @@
 """Phase 4 targeted API checks. Usage: python tests/phase4_api_check.py <BASE_URL>. Prints IDs it created for cleanup."""
+raise SystemExit(
+    "Refusing to run the legacy API check: it writes scenarios, reviews, and RCA analyses to an "
+    "arbitrary backend. Use the isolated SQLite pytest suite instead."
+)
+
 import json, sys, urllib.request
 
 API = sys.argv[1] + "/api"

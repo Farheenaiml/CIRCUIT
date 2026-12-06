@@ -25,6 +25,10 @@ function Results({ r }: { r: StabilityResult }) {
     <div className="space-y-4" data-testid="stability-results">
       <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-muted">
         <span>{r.trials} trials · seed {r.seed} · leader changed in {(r.leader_changed_fraction * 100).toFixed(1)}% of trials</span>
+        <span className={cn("rounded-sm border px-1.5 py-0.5 text-[9.5px] tracking-[0.08em]",
+          r.fragile ? "border-amber/40 text-amber" : "border-ok/40 text-ok")} data-testid="stability-fragility">
+          {r.fragile ? "SENSITIVE TO TESTED PERTURBATIONS" : "STABLE UNDER TESTED PERTURBATIONS"}
+        </span>
       </div>
       <div className="rounded-md border border-amber/40 bg-amber/10 px-3 py-2 text-[11.5px] leading-relaxed text-amber" data-testid="stability-label">
         {r.label}

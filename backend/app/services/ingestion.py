@@ -15,7 +15,7 @@ from app.contracts.data import (DataQualityReport, DatasetDetail, DatasetVersion
                                 TransformationLog)
 from app.contracts.detection import DatasetSeries
 from app.core.config import settings
-from app.core.db import Col, get_db
+from app.core.db import Col, get_db, transaction
 from app.core.errors import AppError, NotFound
 
 router = APIRouter(prefix="/ingestion", tags=["ingestion"])
@@ -28,7 +28,14 @@ def profile_csv(raw: bytes) -> dict:
     checks: list[QualityCheck] = []
     tcol = find_time_column(df)
     times, tinfo = parse_timestamps(df[tcol]) if tcol is not None else (None, {})
-    numeric = [c for c in df.columns if c != tcol and pd.api.types.is_numeric_dtype(df[c])]
+    numeric = [c for c in df.columns if c != tcol and pd.to_numeric(df[c], errors="coerce").notna().mean() >= 0.5]
+    if tcol is None:
+        raise AppError(422, "no_timestamp_column", "No timestamp column found (expected e.g. 'timestamp' or ISO datetimes).")
+    if times is None or times.notna().sum() == 0:
+        raise AppError(422, "invalid_timestamps", f"Timestamp column '{tcol}' contains no parseable timestamps.")
+    if not numeric:
+        raise AppError(422, "no_numeric_sensors", "No numeric sensor columns found.")
+
     missing = {str(c): int(df[c].isna().sum()) for c in df.columns}
     total_cells = max(1, df.shape[0] * df.shape[1])
     missing_ratio = sum(missing.values()) / total_cells
@@ -97,14 +104,16 @@ async def register_dataset(raw: bytes, filename: str, name: str, asset_id: Optio
                             params={"stored_as": version.file_path, "parser": "pandas.read_csv", "version": vnum}, created_at=now)
     # Child records first, dataset record last; roll back everything for this version on failure.
     try:
-        await db[Col.VERSIONS].replace_one({"id": version_id}, version.to_mongo(), upsert=True)
-        await db[Col.QUALITY].replace_one({"id": quality.id}, quality.to_mongo(), upsert=True)
-        await db[Col.TRANSFORMS].replace_one({"id": log.id}, log.to_mongo(), upsert=True)
-        await db[Col.DATASETS].replace_one({"id": dataset_id}, dataset.to_mongo(), upsert=True)
+        async with transaction(db):
+            await db[Col.VERSIONS].replace_one({"id": version_id}, version.to_mongo(), upsert=True)
+            await db[Col.QUALITY].replace_one({"id": quality.id}, quality.to_mongo(), upsert=True)
+            await db[Col.TRANSFORMS].replace_one({"id": log.id}, log.to_mongo(), upsert=True)
+            await db[Col.DATASETS].replace_one({"id": dataset_id}, dataset.to_mongo(), upsert=True)
     except Exception:
-        await db[Col.VERSIONS].delete_one({"id": version_id})
-        await db[Col.QUALITY].delete_one({"id": quality.id})
-        await db[Col.TRANSFORMS].delete_one({"id": log.id})
+        if settings.database_backend != "sqlite":
+            await db[Col.QUALITY].delete_one({"id": quality.id})
+            await db[Col.TRANSFORMS].delete_one({"id": log.id})
+            await db[Col.VERSIONS].delete_one({"id": version_id})
         path.unlink(missing_ok=True)
         raise
     versions = [DatasetVersion.from_mongo(v) for v in await db[Col.VERSIONS].find({"dataset_id": dataset_id}).sort("version", 1).to_list(100)]
@@ -120,7 +129,7 @@ async def upload_dataset(file: UploadFile = File(...), name: str = Form(...), as
     if len(raw) > settings.max_upload_mb * 1024 * 1024:
         raise AppError(413, "file_too_large", f"File exceeds {settings.max_upload_mb} MB limit.")
     if asset_id:
-        if not await get_db()[Col.ASSETS].find_one({"id": asset_id}, {"_id": 1}):
+        if not await get_db()[Col.ASSETS].find_one({"id": asset_id}):
             raise NotFound("asset", asset_id)
     parent = None
     if dataset_id:

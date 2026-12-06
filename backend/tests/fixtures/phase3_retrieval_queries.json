@@ -1,0 +1,95 @@
+[
+  {
+    "query_id": "lubricant-paraphrase-1",
+    "category": "semantic_paraphrase",
+    "query": "Was the replacement oil too thin to maintain the required film?",
+    "relevant_ids": ["P2-MR-LUBE-001"]
+  },
+  {
+    "query_id": "lubricant-paraphrase-2",
+    "category": "keyword",
+    "query": "Which oil sample measured viscosity below specification?",
+    "relevant_ids": ["P2-MR-LUBE-001"]
+  },
+  {
+    "query_id": "lubricant-paraphrase-3",
+    "category": "semantic_paraphrase",
+    "query": "Could the recent lubricant batch explain reduced bearing film strength?",
+    "relevant_ids": ["P2-MR-LUBE-001"]
+  },
+  {
+    "query_id": "lubricant-paraphrase-4",
+    "category": "semantic_paraphrase",
+    "query": "Identify the sample with low kinematic viscosity at forty degrees.",
+    "relevant_ids": ["P2-MR-LUBE-001"]
+  },
+  {
+    "query_id": "bearing-symptom-1",
+    "category": "keyword",
+    "query": "What was reported about sound near the non-drive-end journal bearing?",
+    "relevant_ids": ["P2-MR-WO-002"]
+  },
+  {
+    "query_id": "bearing-symptom-2",
+    "category": "semantic_paraphrase",
+    "query": "Was a rising high-frequency tone heard near the NDE bearing?",
+    "relevant_ids": ["P2-MR-WO-002"]
+  },
+  {
+    "query_id": "bearing-symptom-3",
+    "category": "semantic_paraphrase",
+    "query": "Which component had an operator-reported tonal increase while online?",
+    "relevant_ids": ["P2-MR-WO-002"]
+  },
+  {
+    "query_id": "bearing-symptom-4",
+    "category": "keyword",
+    "query": "Find the work order requesting inspection after a new bearing noise.",
+    "relevant_ids": ["P2-MR-WO-002"]
+  },
+  {
+    "query_id": "contradictory-oil-check-1",
+    "category": "contradictory_evidence",
+    "query": "Did an oil sample confirm viscosity was acceptable?",
+    "relevant_ids": ["P2-MR-INSP-003"]
+  },
+  {
+    "query_id": "contradictory-oil-check-2",
+    "category": "contradictory_evidence",
+    "query": "Does an inspection record show viscosity within specification?",
+    "relevant_ids": ["P2-MR-INSP-003"]
+  },
+  {
+    "query_id": "contradictory-oil-check-3",
+    "category": "contradictory_evidence",
+    "query": "Which evidence contradicts the theory of lubricant degradation?",
+    "relevant_ids": ["P2-MR-INSP-003"]
+  },
+  {
+    "query_id": "contradictory-oil-check-4",
+    "category": "contradictory_evidence",
+    "query": "Was the lubricant condition reported as normal during inspection?",
+    "relevant_ids": ["P2-MR-INSP-003"]
+  },
+  {
+    "query_id": "filter-other-asset-leakage",
+    "category": "scope_filter",
+    "query": "What sound did operators report near the compressor's NDE journal bearing before the trip?",
+    "relevant_ids": ["P2-MR-WO-002"],
+    "must_exclude_ids": ["P2-MR-OTHER-ASSET-005"]
+  },
+  {
+    "query_id": "filter-other-version-leakage",
+    "category": "scope_filter",
+    "query": "Which selected-run oil sample was measured below its specified viscosity range?",
+    "relevant_ids": ["P2-MR-LUBE-001"],
+    "must_exclude_ids": ["P2-MR-OTHER-VERSION-006"]
+  },
+  {
+    "query_id": "filter-future-evidence",
+    "category": "scope_filter",
+    "query": "Before the compressor trip, what inspection documented oil viscosity within specification?",
+    "relevant_ids": ["P2-MR-INSP-003"],
+    "must_exclude_ids": ["P2-MR-FUTURE-004"]
+  }
+]

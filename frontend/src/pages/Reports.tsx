@@ -1,36 +1,78 @@
-import { FileText } from "lucide-react";
-import { useReports } from "@/lib/queries";
+import { Download, FileText } from "lucide-react";
+import { API_BASE } from "@/lib/api";
+import { useCases, useGenerateReport, useReports } from "@/lib/queries";
 import { PageHeader } from "@/components/common/PageHeader";
-import { PhasePlaceholder } from "@/components/common/PhasePlaceholder";
 import { EmptyState } from "@/components/common/EmptyState";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
+import { Button } from "@/components/ui/button";
 import { fmtDate } from "@/lib/utils";
 
 export default function Reports() {
   const { data, isLoading, error, refetch } = useReports();
+  const cases = useCases();
+  const generate = useGenerateReport();
   return (
     <div>
-      <PageHeader eyebrow="Reporting" title="Reports" description="Auditable investigation reports that cite evidence IDs and content hashes." />
-      <PhasePlaceholder
-        phase={8}
-        title="Auditable report generation"
-        modules={["reporting"]}
-        description="Reports will be assembled from a case's evidence, hypotheses, reviews and ledger, exported as PDF and stored with the case. The report listing endpoint is live; generation is not."
-        capabilities={["Executive summary with ranked causes and confidence basis", "Evidence appendix with source excerpts and hashes", "PDF and JSON export, versioned per case"]}
-        contracts={["InvestigationReport"]}
-      >
+      <PageHeader eyebrow="Reporting" title="Reports" description="Stored JSON investigation snapshots with source-resolved citations and explicit integrity status; download as JSON or PDF." />
+      <div className="space-y-6">
+        <section className="panel p-6" data-testid="reports-generate">
+          <div className="mb-4">
+            <h3 className="eyebrow">Generate an investigation export</h3>
+            <p className="mt-2 text-[12.5px] leading-relaxed text-muted">Exports use the latest stored deterministic RCA. Reports remain drafts unless every citation resolves and the case ledger is complete and verified.</p>
+          </div>
+          {cases.isLoading ? <LoadingSkeleton variant="table" /> : cases.error ? <ErrorState error={cases.error} title="Could not load investigations" /> : !cases.data?.items.length ? (
+            <EmptyState icon={<FileText />} title="No investigations available" description="Investigations will appear here when available." />
+          ) : (
+            <ul className="divide-y divide-line-soft">
+              {cases.data.items.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3" data-testid={`report-case-${c.id}`}>
+                  <div className="min-w-0">
+                    <p className="truncate text-[13px] text-fg">{c.title}</p>
+                    <p className="num mt-0.5 text-[10.5px] text-muted">{c.id} · {c.asset_name} · {fmtDate(c.opened_at)}</p>
+                  </div>
+                  <Button size="sm" variant="secondary" disabled={generate.isPending}
+                    onClick={() => generate.mutate(c.id, { onSuccess: (report) => {
+                      window.location.assign(`${API_BASE}/reports/${encodeURIComponent(report.id)}/download`);
+                    } })}
+                    data-testid={`report-generate-${c.id}`}>
+                    <FileText />{generate.isPending ? "Generating…" : "Generate JSON"}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {generate.error && <div className="mt-4"><ErrorState error={generate.error} title="Report generation failed" /></div>}
+        </section>
+
         <section className="panel p-6" data-testid="reports-list">
           <h3 className="eyebrow mb-4">Stored reports</h3>
           {isLoading ? <LoadingSkeleton variant="table" /> : error ? <ErrorState error={error} onRetry={() => refetch()} /> : !data?.items.length ? (
-            <EmptyState icon={<FileText />} title="No reports yet" description="Reports will appear here once generation ships in Phase 8." />
+            <EmptyState icon={<FileText />} title="No reports yet" description="Generate a JSON export from an investigation above." />
           ) : (
             <ul className="divide-y divide-line-soft">
-              {data.items.map((r) => <li key={r.id} className="flex justify-between py-2.5 text-[13px]"><span className="text-fg">{r.title}</span><span className="num text-muted">{fmtDate(r.created_at)}</span></li>)}
+              {data.items.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-[13px]">
+                  <div className="min-w-0">
+                    <p className="truncate text-fg">{r.title}</p>
+                    <p className="num mt-0.5 text-[10.5px] text-muted">{r.id} · {r.status.toUpperCase()} · integrity {r.verification_status.toUpperCase()} · {fmtDate(r.created_at)}</p>
+                  </div>
+                  {r.file_path && r.format === "json" && (
+                    <div className="flex items-center gap-1">
+                      <Button asChild size="sm" variant="ghost">
+                        <a href={`${API_BASE}/reports/${encodeURIComponent(r.id)}/download`} data-testid={`report-download-${r.id}`}><Download />Download JSON</a>
+                      </Button>
+                      <Button asChild size="sm" variant="ghost">
+                        <a href={`${API_BASE}/reports/${encodeURIComponent(r.id)}/download?format=pdf`} data-testid={`report-download-pdf-${r.id}`}><Download />Download PDF</a>
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              ))}
             </ul>
           )}
         </section>
-      </PhasePlaceholder>
+      </div>
     </div>
   );
 }

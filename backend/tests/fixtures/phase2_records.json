@@ -1,0 +1,74 @@
+[
+  {
+    "id": "P2-MR-LUBE-001",
+    "asset_id": "AST-C201",
+    "performed_at": "2026-01-13T08:00:00+00:00",
+    "work_order": "P2-WO-001",
+    "event_type": "lubrication",
+    "description": "Laboratory sample measured kinematic viscosity at 40 C below the specified range. A substitute lubricant batch was installed during the recent service interval.",
+    "technician": "SYNTHETIC TECHNICIAN",
+    "dataset_version_id": "DS-P2-C201-SYNTH-v1",
+    "case_id": "INV-P2-C201-SYNTH",
+    "synthetic": true
+  },
+  {
+    "id": "P2-MR-WO-002",
+    "asset_id": "AST-C201",
+    "performed_at": "2026-01-14T10:00:00+00:00",
+    "work_order": "P2-WO-002",
+    "event_type": "corrective",
+    "description": "Operator reported a rising high-frequency tone near the non-drive-end journal bearing while the unit remained online; inspection requested.",
+    "technician": "SYNTHETIC TECHNICIAN",
+    "dataset_version_id": "DS-P2-C201-SYNTH-v1",
+    "case_id": "INV-P2-C201-SYNTH",
+    "synthetic": true
+  },
+  {
+    "id": "P2-MR-INSP-003",
+    "asset_id": "AST-C201",
+    "performed_at": "2026-01-14T08:00:00+00:00",
+    "work_order": "P2-WO-003",
+    "event_type": "inspection",
+    "description": "Oil analysis confirms viscosity within specification and no lubricant degradation noted during this inspection.",
+    "technician": "SYNTHETIC TECHNICIAN",
+    "dataset_version_id": "DS-P2-C201-SYNTH-v1",
+    "case_id": "INV-P2-C201-SYNTH",
+    "synthetic": true
+  },
+  {
+    "id": "P2-MR-FUTURE-004",
+    "asset_id": "AST-C201",
+    "performed_at": "2026-01-14T18:00:00+00:00",
+    "work_order": "P2-WO-004",
+    "event_type": "inspection",
+    "description": "Post-event teardown notes dark lubricant and localized journal-pad scoring.",
+    "technician": "SYNTHETIC TECHNICIAN",
+    "dataset_version_id": "DS-P2-C201-SYNTH-v1",
+    "case_id": "INV-P2-C201-SYNTH",
+    "synthetic": true
+  },
+  {
+    "id": "P2-MR-OTHER-ASSET-005",
+    "asset_id": "AST-T104",
+    "performed_at": "2026-01-13T12:00:00+00:00",
+    "work_order": "P2-WO-005",
+    "event_type": "inspection",
+    "description": "Turbine bearing spectrum contains a similar high-frequency sideband; no compressor work performed.",
+    "technician": "SYNTHETIC TECHNICIAN",
+    "dataset_version_id": "DS-P2-T104-v1",
+    "case_id": null,
+    "synthetic": true
+  },
+  {
+    "id": "P2-MR-OTHER-VERSION-006",
+    "asset_id": "AST-C201",
+    "performed_at": "2026-01-14T06:00:00+00:00",
+    "work_order": "P2-WO-006",
+    "event_type": "inspection",
+    "description": "A different captured run showed normal viscosity and stable bearing tone; it is not the selected event data version.",
+    "technician": "SYNTHETIC TECHNICIAN",
+    "dataset_version_id": "DS-P2-C201-SYNTH-v2",
+    "case_id": "INV-P2-C201-SYNTH",
+    "synthetic": true
+  }
+]

@@ -157,6 +157,10 @@ def detect(frame: pd.DataFrame, detector: str, threshold: Optional[float], basel
     state = np.full(n, "operating", dtype=object)
     state[base_rows] = "baseline"
     state[shutdown] = "shutdown"
+    if trip_idx is None and shutdown.any():
+        first_shut = int(np.flatnonzero(shutdown)[0])
+        if first_shut > base_rows[-1]:
+            trip_idx = first_shut
     flagged = (np.nan_to_num(score, nan=0.0) > thr) & ~shutdown
     if trip_idx is not None:
         flagged[trip_idx:] = False  # rows at/after the known trip are post-trip behaviour, never fault candidates
@@ -185,10 +189,6 @@ def detect(frame: pd.DataFrame, detector: str, threshold: Optional[float], basel
         intervals.append(Interval(a, b, "shutdown"))
     intervals.sort(key=lambda iv: iv.start_idx)
 
-    if trip_idx is None and shutdown.any():
-        first_shut = int(np.flatnonzero(shutdown)[0])
-        if first_shut > base_rows[-1]:
-            trip_idx = first_shut
     overall = {cols[j]: round(float(total[j] / total.sum()), 4) for j in np.argsort(-total)} if total.sum() > 0 else {}
     baselines = [{"sensor": s, "median": stats[s][0], "mad": stats[s][1], "scale_used": stats[s][2], "scale_method": stats[s][3]} for s in cols]
     return DetectionResult(score=score, state=state, threshold=float(thr), threshold_basis=basis, baselines=baselines, skipped=skipped,

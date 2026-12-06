@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
-import type { ReplayBundle, ReplayEvidence } from "@/lib/types";
-import { useReplay } from "@/lib/queries";
+import type { RcaAnalysis, ReplayBundle, ReplayEvidence } from "@/lib/types";
+import { useReplay, useReplayRca } from "@/lib/queries";
 import { cn, fmtDateTime, CHART_SERIES_COLORS } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { SensorChart } from "@/components/common/SensorChart";
@@ -38,6 +38,7 @@ function Player({ bundle }: { bundle: ReplayBundle }) {
   const [idx, setIdx] = useState(ts.length - 1);
   const [playing, setPlaying] = useState(false);
   const timer = useRef<number | null>(null);
+  const historical = useReplayRca();
   const now = times[idx] ?? 0;
 
   useEffect(() => {
@@ -63,6 +64,7 @@ function Player({ bundle }: { bundle: ReplayBundle }) {
 
   const visibleEv = bundle.evidence.filter((e) => before(e.available_at, now));
   const events = bundle.events.filter((e) => before(e.available_at, now));
+  const recompute = () => curIso && historical.mutate({ caseId: bundle.case_id, t: curIso });
 
   return (
     <div className="space-y-4" data-testid="replay-player">
@@ -82,6 +84,7 @@ function Player({ bundle }: { bundle: ReplayBundle }) {
             <span className="text-fg" data-testid="replay-clock">{fmtDateTime(curIso)}</span>
             {tripReached && <span className="rounded-sm border border-crit/40 px-1.5 text-crit">TRIPPED</span>}
             <OriginTag kind="synthetic" />
+            {bundle.dataset_version_id && <span className="num text-muted">{bundle.dataset_version_id}</span>}
           </div>
         </div>
         <input type="range" min={0} max={ts.length - 1} value={idx} onChange={(e) => { setPlaying(false); setIdx(Number(e.target.value)); }}
@@ -132,6 +135,39 @@ function Player({ bundle }: { bundle: ReplayBundle }) {
           </section>
         </div>
       </div>
+      <section className="panel p-4" data-testid="replay-historical-rca">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="eyebrow">Retrospective ranking</h3>
+            <p className="mt-1 text-[11.5px] text-muted">Recalculates the deterministic RCA using only data available by the selected time. This is not a historical prediction or stored ranking.</p>
+          </div>
+          <Button size="sm" variant="secondary" disabled={!curIso || historical.isPending} onClick={recompute} data-testid="replay-recompute-rca">
+            {historical.isPending ? "Recomputing…" : "Recompute at playhead"}
+          </Button>
+        </div>
+        {historical.error && <div className="mt-3"><ErrorState error={historical.error} title="Historical recomputation failed" onRetry={recompute} /></div>}
+        {historical.data && <HistoricalRanking analysis={historical.data} />}
+      </section>
+    </div>
+  );
+}
+
+function HistoricalRanking({ analysis }: { analysis: RcaAnalysis }) {
+  return (
+    <div className="mt-4 border-t border-line-soft pt-3" data-testid="replay-historical-ranking">
+      <p className="num mb-2 text-[10.5px] text-muted">Computed for {fmtDateTime(analysis.reference_time)} · {analysis.dataset_version_id} · not persisted</p>
+      <ul className="divide-y divide-line-soft">
+        {analysis.hypotheses.map((h) => (
+          <li key={h.hypothesis_id} className="py-2">
+            <div className="flex items-center justify-between gap-3 text-[12px]">
+              <span className="text-fg">{h.rank}. {h.title}</span>
+              <span className="num shrink-0 text-fg2">{h.score.toFixed(2)} · {h.confidence}</span>
+            </div>
+            {!!h.citations.length && <p className="num mt-1 text-[10px] text-muted">Citations: {h.citations.map((c) => c.ref_id).join(", ")}</p>}
+          </li>
+        ))}
+      </ul>
+      {analysis.warnings.map((warning) => <p key={warning} className="mt-2 text-[10.5px] leading-relaxed text-amber">{warning}</p>)}
     </div>
   );
 }

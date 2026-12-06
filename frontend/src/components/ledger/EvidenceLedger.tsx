@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ShieldCheck, ShieldAlert, ShieldQuestion, RefreshCw, ChevronRight } from "lucide-react";
 import type { LedgerEntry, LedgerResponse, VerifyState } from "@/lib/types";
-import { useLedger } from "@/lib/queries";
+import { useLedger, useSealLedger } from "@/lib/queries";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { OriginTag } from "@/components/common/OriginTag";
@@ -66,7 +66,9 @@ function Field({ label, value, tone }: { label: string; value: string | null; to
   );
 }
 
-function Summary({ d, onVerify, verifying }: { d: LedgerResponse; onVerify: () => void; verifying: boolean }) {
+function Summary({ d, onVerify, verifying, onSeal, sealing }: {
+  d: LedgerResponse; onVerify: () => void; verifying: boolean; onSeal: () => void; sealing: boolean;
+}) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface p-4" data-testid="ledger-summary">
       <div className="flex flex-wrap items-center gap-4">
@@ -75,23 +77,34 @@ function Summary({ d, onVerify, verifying }: { d: LedgerResponse; onVerify: () =
           <span className="text-ok">{d.verified} verified</span>
           <span className={d.mismatched ? "text-crit" : ""}>{d.mismatched} mismatch</span>
           <span className={d.unverifiable ? "text-amber" : ""}>{d.unverifiable} unverifiable</span>
-          <span>{d.entry_count} records</span>
+          <span>{d.entry_count} sealed records</span>
+          {!!d.unsealed_evidence_ids.length && <span className="text-amber">{d.unsealed_evidence_ids.length} unsealed</span>}
         </div>
       </div>
-      <Button size="sm" variant="secondary" onClick={onVerify} disabled={verifying} data-testid="ledger-verify">
-        <RefreshCw className={cn(verifying && "animate-spin")} />Re-verify chain
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {!!d.unsealed_evidence_ids.length && (
+          <Button size="sm" variant="primary" onClick={onSeal} disabled={sealing} data-testid="ledger-seal">
+            {sealing ? "Sealing…" : `Seal ${d.unsealed_evidence_ids.length} new record(s)`}
+          </Button>
+        )}
+        <Button size="sm" variant="secondary" onClick={onVerify} disabled={verifying} data-testid="ledger-verify">
+          <RefreshCw className={cn(verifying && "animate-spin")} />Re-verify chain
+        </Button>
+      </div>
     </div>
   );
 }
 
 export function EvidenceLedger({ caseId }: { caseId: string }) {
   const { data, isLoading, error, refetch, isFetching } = useLedger(caseId);
+  const seal = useSealLedger(caseId);
   if (isLoading) return <Skeleton className="h-96" />;
   if (error || !data) return <ErrorState error={error} title="Ledger unavailable" onRetry={() => refetch()} />;
   return (
     <div className="space-y-4" data-testid="evidence-ledger">
-      <Summary d={data} onVerify={() => refetch()} verifying={isFetching} />
+      <Summary d={data} onVerify={() => refetch()} verifying={isFetching}
+        onSeal={() => seal.mutate()} sealing={seal.isPending} />
+      {seal.error && <ErrorState error={seal.error} title="Could not seal evidence" />}
       <section className="panel overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h3 className="eyebrow">Append-only evidence chain</h3>

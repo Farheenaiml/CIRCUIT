@@ -77,6 +77,7 @@ class Doc:
     content_hash: Optional[str] = None
     dataset_version_id: Optional[str] = None
     hyp_links: dict[str, str] = field(default_factory=dict)
+    retrieved_for_hypotheses: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -161,6 +162,8 @@ def _doc_citations(h: dict, mode: Optional[dict], docs: list[Doc], sims: np.ndar
                 pol, basis, reason = "supports", "engineering_rule", f"Text matches symptom rule /{s}/ for {mode['label'].lower()}."
         if pol is None and tw > 0 and sim >= PARAMS["retrieval_min_similarity"]:
             pol, basis, reason = "related", "retrieval", f"Retrieved by TF-IDF similarity {sim:.2f}; not classified as support or contradiction."
+        elif pol is None and tw > 0 and h["id"] in d.retrieved_for_hypotheses:
+            pol, basis, reason = "related", "retrieval", "Retrieved by semantic/hybrid ranking; not classified as support or contradiction."
         if pol is None:
             continue
         seen.update({key, d.ref_id})

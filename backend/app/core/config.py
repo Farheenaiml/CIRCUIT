@@ -19,23 +19,40 @@ class Settings:
     app_name: str
     app_env: str
     api_version: str
-    mongo_url: str
+    database_backend: str
+    mongo_url: str | None
     db_name: str
+    sqlite_database_path: Path
     cors_origins: list[str]
     storage_dir: Path
     max_upload_mb: int
 
 
 def load_settings() -> Settings:
+    backend = os.environ.get("DATABASE_BACKEND", "mongodb").strip().lower()
+    if backend not in ("mongodb", "sqlite"):
+        raise RuntimeError("DATABASE_BACKEND must be either 'mongodb' or 'sqlite'.")
+    mongo_url = os.environ.get("MONGO_URL") if backend == "mongodb" else None
+    db_name = os.environ.get("DB_NAME", "") if backend == "mongodb" else ""
+    if backend == "mongodb" and not mongo_url:
+        raise RuntimeError("Missing required environment variable: MONGO_URL")
+    if backend == "mongodb" and not db_name:
+        raise RuntimeError("Missing required environment variable: DB_NAME")
+
     storage = Path(_required("STORAGE_DIR"))
     if not storage.is_absolute():
         storage = Path(__file__).resolve().parents[2] / storage
+    sqlite_path = Path(os.environ.get("SQLITE_DATABASE_PATH", "storage/circuit_demo.sqlite3"))
+    if not sqlite_path.is_absolute():
+        sqlite_path = Path(__file__).resolve().parents[2] / sqlite_path
     return Settings(
         app_name="CIRCUIT",
         app_env=os.environ.get("APP_ENV", "development"),
-        api_version="2.0.0-phase1",
-        mongo_url=_required("MONGO_URL"),
-        db_name=_required("DB_NAME"),
+        api_version="2.0.0-phase4",
+        database_backend=backend,
+        mongo_url=mongo_url,
+        db_name=db_name,
+        sqlite_database_path=sqlite_path,
         cors_origins=[o.strip() for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o.strip()],
         storage_dir=storage,
         max_upload_mb=int(os.environ.get("MAX_UPLOAD_MB", "50")),

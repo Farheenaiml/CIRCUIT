@@ -28,11 +28,12 @@ MODULES: list[ModuleStatus] = [
                  endpoints=["/api/stability/evaluate"]),
     ModuleStatus(module="replay", title="Incident replay", phase=5, status="implemented", description="Time-synchronised playback of sensor traces, anomaly intervals, maintenance events and evidence; each item gated by the time it became available so no future finding leaks early.",
                  endpoints=["/api/replay/{case_id}", "/api/replay/{case_id}/at"]),
-    ModuleStatus(module="ledger", title="Evidence ledger", phase=5, status="implemented", description="Append-only, application-level SHA-256 hash chain over case evidence with live VERIFIED/MISMATCH/UNVERIFIABLE verification. Tamper-evidence, not a notary.",
-                 endpoints=["/api/ledger/{case_id}", "/api/ledger/{case_id}/verify"]),
-    ModuleStatus(module="benchmark", title="Fault injection lab", phase=8, status="planned", description="Inject known faults into clean data and measure whether CIRCUIT finds them."),
-    ModuleStatus(module="reporting", title="Reporting", phase=8, status="partial", description="Report contract and listing exist; generation of auditable PDF reports arrives in Phase 8.",
-                 endpoints=["/api/reports"]),
+    ModuleStatus(module="ledger", title="Evidence Ledger", phase=5, status="implemented", description="Append-only, application-level SHA-256 hash chain over case evidence with explicit sealing and read-only VERIFIED/MISMATCH/UNVERIFIABLE verification. Tamper-evidence, not a notary.",
+                 endpoints=["/api/ledger/{case_id}", "/api/ledger/{case_id}/verify", "/api/ledger/{case_id}/seal"]),
+    ModuleStatus(module="benchmark", title="Fault injection lab", phase=8, status="implemented", description="Run reproducible, in-memory synthetic fault scenarios through the production anomaly detectors; source datasets are never modified.",
+                 endpoints=["/api/benchmark/status", "/api/benchmark/evaluate"]),
+    ModuleStatus(module="reporting", title="Reporting", phase=8, status="implemented", description="Stored JSON investigation exports with source-resolved citations and explicit ledger/citation verification status; PDF export is not implemented.",
+                 endpoints=["/api/reports", "/api/reports/{report_id}/download"]),
 ]
 
 PLANNED_ROUTERS: list[APIRouter] = []

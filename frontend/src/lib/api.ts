@@ -3,9 +3,13 @@ import type {
   InvestigationReport, MaintenanceEvent, ModuleStatus, Page, PublicConfig, SensorDataset, AnomalyInterval,
   DatasetSeries, DetectionRequest, DetectionRun, DetectionRunDetail, RcaAnalysis, RcaRequest, ResolvedRecord,
   AgentReview, CfRequest, CfResult, CfScenario, LedgerResponse, ReplayBundle, StabilityRequest, StabilityResult,
+  BenchmarkRequest, BenchmarkResponse,
 } from "./types";
 
-const BACKEND = (import.meta.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
+const configuredBackend = (import.meta.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
+const isEmergentPreview = typeof window !== "undefined"
+  && window.location.hostname.endsWith(".preview.emergentagent.com");
+const BACKEND = isEmergentPreview ? "" : configuredBackend;
 export const API_BASE = `${BACKEND}/api`;
 
 export class ApiError extends Error {
@@ -81,6 +85,10 @@ export const api = {
   intervals: (p: { case_id?: string; asset_id?: string; label?: string } = {}) =>
     request<Page<AnomalyInterval>>(`/anomaly/intervals${qs(p)}`),
   reports: () => request<Page<InvestigationReport>>("/reports"),
+  generateReport: (case_id: string) =>
+    request<InvestigationReport>("/reports", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ case_id }) }),
+  replayRca: (caseId: string, t: string, analysisId?: string) =>
+    request<RcaAnalysis>(`/replay/${encodeURIComponent(caseId)}/rca${qs({ t, analysis_id: analysisId })}`, undefined, 120_000),
   datasetSeries: (id: string, version?: number) =>
     request<DatasetSeries>(`/ingestion/datasets/${encodeURIComponent(id)}/series${qs({ version })}`),
   runDetection: (body: DetectionRequest) =>
@@ -101,7 +109,11 @@ export const api = {
     request<CfScenario>("/counterfactual/scenarios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   archiveScenario: (id: string) => request<void>(`/counterfactual/scenarios/${encodeURIComponent(id)}`, { method: "DELETE" }),
   ledger: (caseId: string) => request<LedgerResponse>(`/ledger/${encodeURIComponent(caseId)}`),
+  sealLedger: (caseId: string) =>
+    request<LedgerResponse>(`/ledger/${encodeURIComponent(caseId)}/seal`, { method: "POST" }),
   replay: (caseId: string) => request<ReplayBundle>(`/replay/${encodeURIComponent(caseId)}`),
   stability: (body: StabilityRequest) =>
     request<StabilityResult>("/stability/evaluate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, 120_000),
+  runBenchmark: (body: BenchmarkRequest) =>
+    request<BenchmarkResponse>("/benchmark/evaluate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, 120_000),
 };

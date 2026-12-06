@@ -9,7 +9,6 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter
-from emergentintegrations.llm.chat import LlmChat, UserMessage
 
 from app.contracts.common import Page
 from app.contracts.rca import RcaAnalysis
@@ -169,24 +168,24 @@ def fallback(a: RcaAnalysis, role: str) -> dict:
 
 
 async def _llm(role: str, facts: dict, session: str) -> dict:
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+    except ImportError as exc:
+        raise RuntimeError("The optional hosted LLM integration is not installed") from exc
+
     chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=session, system_message=PROMPTS[role]).with_model(*MODEL)
     reply = await asyncio.wait_for(chat.send_message(UserMessage(text="FACTS:\n" + json.dumps(facts, default=str))), timeout=120)
     return _parse(reply)
 
 
 async def _tampered_ids(a: RcaAnalysis) -> set:
-    """Recheck evidence fingerprints via the ledger seal; returns evidence IDs that fail verification."""
+    """Recheck already-sealed evidence without changing the ledger."""
     if not a.case_id:
         return set()
-    from app.services.ledger import _seal, payload_hash
-    db = get_db()
-    await _seal(a.case_id)
-    out = set()
-    for r in await db[Col.LEDGER].find({"case_id": a.case_id}, {"_id": 0}).to_list(1000):
-        live = await db[Col.EVIDENCE].find_one({"evidence_id": r["evidence_id"]}, {"_id": 0})
-        if live is None or payload_hash(live) != r["sealed_payload_hash"]:
-            out.add(r["evidence_id"])
-    return out
+    from app.services.ledger import _verify
+
+    entries, _ = await _verify(a.case_id)
+    return {entry.evidence_id for entry in entries if entry.state != "VERIFIED"}
 
 
 @router.post("/reviews", response_model=InvestigatorReview, status_code=201, summary="Generate an Investigator or Skeptic review of an RCA analysis")

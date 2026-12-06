@@ -52,6 +52,9 @@ function buildOption(p: SensorChartProps, reduced: boolean) {
     },
     xAxis: {
       type: "time",
+      name: "UTC",
+      nameLocation: "end",
+      nameTextStyle: { color: COLORS.muted, fontFamily: MONO, fontSize: 9 },
       axisLine: { lineStyle: { color: COLORS.line } },
       axisTick: { show: false },
       axisLabel: { color: COLORS.muted, fontFamily: MONO, fontSize: 10, hideOverlap: true },

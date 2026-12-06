@@ -31,6 +31,8 @@ class StabilityResult(BaseModel):
     base_leader: Optional[str] = None
     base_order: list[str]
     leader_changed_fraction: float
+    fragile: bool
+    fragility_threshold: float
     frequencies: list[StabilityFrequency]
     label: str
     note: str

@@ -3,11 +3,30 @@ import { twMerge } from "tailwind-merge";
 
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));
 
-const dtf = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+const dtf = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+  hourCycle: "h23", timeZone: "UTC",
+});
 const df = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
 
-export const fmtDateTime = (iso: string | null | undefined) => (iso ? `${dtf.format(new Date(iso))} UTC` : "—");
-export const fmtDate = (iso: string | null | undefined) => (iso ? df.format(new Date(iso)) : "—");
+function parseIsoUtc(value: string): Date | null {
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? `${value}T00:00:00Z`
+    : /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : `${value}Z`;
+  const date = new Date(normalized);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export const fmtDateTime = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  const date = parseIsoUtc(iso);
+  return date ? `${dtf.format(date)} UTC` : "—";
+};
+export const fmtDate = (iso: string | null | undefined) => {
+  if (!iso) return "—";
+  const date = parseIsoUtc(iso);
+  return date ? `${df.format(date)} UTC` : "—";
+};
 export const fmtNum = (n: number | null | undefined, digits = 1) =>
   n === null || n === undefined ? "—" : n.toLocaleString("en-US", { maximumFractionDigits: digits });
 

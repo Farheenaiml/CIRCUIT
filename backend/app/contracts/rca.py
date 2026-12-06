@@ -11,6 +11,7 @@ RefType = Literal["evidence", "maintenance_event", "anomaly_interval", "detectio
 class RcaRequest(BaseModel):
     case_id: Optional[str] = None
     run_id: Optional[str] = Field(None, description="Detector run to use. Defaults to the latest run for the case.")
+    dataset_version_id: Optional[str] = Field(None, description="Pin a case analysis to a specific stored dataset version.")
     use_seeded_labels: bool = Field(False, description="Use seeded interval labels instead of a detector run.")
 
 
@@ -89,6 +90,9 @@ class RcaAnalysis(BaseDocument):
     weights: dict[str, float]
     parameters: dict[str, Any]
     retrieval_method: str
+    retrieval_mode: Literal["none", "tfidf", "semantic", "hybrid", "tfidf_fallback", "mixed"] = "none"
+    retrieval_metrics: dict[str, Any] = Field(default_factory=dict)
+    execution_metrics: dict[str, Any] = Field(default_factory=dict)
     input_fingerprint: str
     computed: bool = True
     created_at: datetime
@@ -106,6 +110,21 @@ class RetrievalHit(BaseModel):
     dataset_version_id: Optional[str] = None
     kind: Optional[str] = None
     excerpt: str
+    retrieval_method: Optional[Literal["tfidf", "semantic", "hybrid", "tfidf_fallback"]] = None
+    rrf_score: Optional[float] = None
+    tfidf_rank: Optional[int] = None
+    semantic_rank: Optional[int] = None
+    semantic_similarity: Optional[float] = None
+
+
+class RetrievalResponse(BaseModel):
+    items: list[RetrievalHit]
+    total: int
+    method: str
+    methods_used: list[str]
+    indexed_documents: int
+    latency_ms: float
+    warning: Optional[str] = None
 
 
 class ResolvedRecord(BaseModel):

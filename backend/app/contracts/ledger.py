@@ -38,6 +38,7 @@ class LedgerResponse(BaseModel):
     mismatched: int
     unverifiable: int
     entries: list[LedgerEntry]
+    unsealed_evidence_ids: list[str] = Field(default_factory=list)
     note: str
     limitations: list[str]
 
@@ -51,4 +52,5 @@ class LedgerVerification(BaseModel):
     unverifiable: int
     broken_links: list[int] = Field(default_factory=list)
     mismatched_evidence_ids: list[str] = Field(default_factory=list)
+    unsealed_evidence_ids: list[str] = Field(default_factory=list)
     note: str

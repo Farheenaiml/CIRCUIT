@@ -5,13 +5,14 @@ import uuid
 from dataclasses import replace
 from datetime import datetime, timezone
 from functools import lru_cache
+from time import perf_counter_ns
 from typing import Optional
 
 import pandas as pd
 from fastapi import APIRouter, Query
 from starlette.concurrency import run_in_threadpool
 
-from app.analytics import rca
+from app.analytics import hybrid_rag, rca
 from app.analytics.preprocessing import load_version_frame
 from app.contracts.assets import MaintenanceEvent
 from app.contracts.common import Page
@@ -19,7 +20,7 @@ from app.contracts.data import DatasetVersion, SensorDataset
 from app.contracts.detection import DetectionRun
 from app.contracts.evidence import AnomalyInterval, EvidenceItem
 from app.contracts.investigation import Hypothesis
-from app.contracts.rca import RcaAnalysis, RcaRequest, ResolvedRecord, RetrievalHit
+from app.contracts.rca import RcaAnalysis, RcaRequest, ResolvedRecord, RetrievalHit, RetrievalResponse
 from app.core.config import settings
 from app.core.db import Col, get_db
 from app.core.errors import AppError, NotFound
@@ -43,35 +44,98 @@ def _ts(v) -> Optional[pd.Timestamp]:
     return pd.Timestamp(v).tz_convert("UTC") if v is not None else None
 
 
-async def _version(dataset_id: str) -> tuple[SensorDataset, DatasetVersion]:
+async def _version(dataset_id: str, version_id: Optional[str] = None) -> tuple[SensorDataset, DatasetVersion]:
     db = get_db()
     ds = SensorDataset.from_mongo(await db[Col.DATASETS].find_one({"id": dataset_id}))
     if not ds:
         raise NotFound("dataset", dataset_id)
-    return ds, DatasetVersion.from_mongo(await db[Col.VERSIONS].find_one({"dataset_id": ds.id, "version": ds.current_version}))
+    query = {"dataset_id": ds.id, "id": version_id} if version_id else {"dataset_id": ds.id, "version": ds.current_version}
+    version = DatasetVersion.from_mongo(await db[Col.VERSIONS].find_one(query))
+    if not version:
+        raise NotFound("dataset_version", version_id or f"{ds.id}-v{ds.current_version}")
+    return ds, version
 
 
-async def _docs(case_id: Optional[str], asset_id: Optional[str]) -> list[rca.Doc]:
-    db = get_db()
+async def _docs(case_id: Optional[str], asset_id: Optional[str], dataset_id: Optional[str],
+                dataset_version_id: Optional[str], cutoff: Optional[pd.Timestamp], db=None) -> list[rca.Doc]:
+    db = db or get_db()
     docs: list[rca.Doc] = []
     if case_id:
         for e in [EvidenceItem.from_mongo(d) for d in await db[Col.EVIDENCE].find({"case_id": case_id}).sort("evidence_id", 1).to_list(1000)]:
+            source_record = None
             dv = None
             if e.source.source_type == "sensor_series":
-                v = await db[Col.VERSIONS].find_one({"dataset_id": e.source.source_id}, sort=[("version", -1)])
+                if e.source.source_id != dataset_id:
+                    continue
+                v = await db[Col.VERSIONS].find_one({"id": dataset_version_id})
                 dv = v["id"] if v else None
-            docs.append(rca.Doc(ref_type="evidence", ref_id=e.evidence_id, kind=e.kind, at=_ts(e.observed_start),
+            elif e.source.source_type in ("maintenance_event", "inspection"):
+                source_record = await db[Col.MAINTENANCE].find_one({"id": e.source.source_id})
+                if not source_record or source_record.get("asset_id") != asset_id:
+                    continue
+                source_version = source_record.get("dataset_version_id")
+                if source_version and source_version != dataset_version_id:
+                    continue
+            observed_at = _ts(e.observed_start) or (_ts(source_record.get("performed_at")) if source_record else None)
+            if cutoff is not None and (observed_at is None or observed_at > cutoff):
+                continue
+            docs.append(rca.Doc(ref_type="evidence", ref_id=e.evidence_id, kind=e.kind, at=observed_at,
                                 text=f"{e.title}. {e.summary}. {e.source.excerpt or ''} {e.kind.replace('_', ' ')}",
                                 source_id=e.source.source_id, source_type=e.source.source_type, content_hash=e.content_hash,
                                 dataset_version_id=dv, hyp_links={h: e.polarity for h in e.hypothesis_ids}))
     if asset_id:
         for raw in await db[Col.MAINTENANCE].find({"asset_id": asset_id}).sort("performed_at", 1).to_list(1000):
             m = MaintenanceEvent.from_mongo(raw)
+            if m.case_id and m.case_id != case_id:
+                continue
+            if m.dataset_version_id and m.dataset_version_id != dataset_version_id:
+                continue
+            observed_at = _ts(m.performed_at)
+            if cutoff is not None and (observed_at is None or observed_at > cutoff):
+                continue
             docs.append(rca.Doc(ref_type="maintenance_event", ref_id=m.id, at=_ts(m.performed_at),
                                 kind="inspection_finding" if m.event_type == "inspection" else "maintenance_record",
                                 text=f"{m.event_type} {m.work_order}. {m.description} {' '.join(m.parts)}",
-                                source_id=m.id, source_type="maintenance_event", content_hash=record_hash(raw)))
+                                source_id=m.id, source_type="maintenance_event", content_hash=record_hash(raw),
+                                dataset_version_id=m.dataset_version_id))
     return docs
+
+
+async def _retrieval_context(docs: list[rca.Doc], hyps: list[dict], dataset_version_id: str,
+                             ref: pd.Timestamp) -> tuple[list[rca.Doc], dict]:
+    if not docs or not hyps:
+        return docs, {"method": "none", "methods_used": [], "indexed_documents": len(docs), "latency_ms": 0.0,
+                      "retrieved_ids": [], "warnings": []}
+    selected: dict[str, set[str]] = {}
+    methods: set[str] = set()
+    warnings: set[str] = set()
+    latency_ms = 0.0
+    for hyp in hyps:
+        mode = hyp.get("mode") or rca.mode_for(f"{hyp.get('title', '')} {hyp.get('component', '')}")
+        query = f"{hyp.get('title', '')} {hyp.get('component', '')} {hyp.get('mechanism', '')} {mode['query'] if mode else ''}"
+        result = await run_in_threadpool(
+            hybrid_rag.retrieve, docs, query, dataset_version_id, ref, 20, "hybrid",
+        )
+        methods.add(result.method)
+        latency_ms += result.latency_ms
+        if result.warning:
+            warnings.add(result.warning)
+        for item in result.items:
+            selected.setdefault(item["ref_id"], set()).add(hyp["id"])
+    context = [
+        replace(doc, retrieved_for_hypotheses=frozenset(selected[doc.ref_id]))
+        for doc in docs if doc.ref_id in selected
+    ]
+    methods_used = sorted(methods)
+    effective = next(iter(methods)) if len(methods) == 1 else "mixed"
+    return context, {
+        "method": effective,
+        "methods_used": methods_used,
+        "indexed_documents": len(docs),
+        "retrieved_ids": [doc.ref_id for doc in context],
+        "latency_ms": round(latency_ms, 3),
+        "warnings": sorted(warnings),
+    }
 
 
 async def gather_inputs(req: RcaRequest) -> dict:
@@ -84,7 +148,7 @@ async def gather_inputs(req: RcaRequest) -> dict:
             raise NotFound("run", req.run_id)
         if case and run.case_id != case.id and run.dataset_id != case.dataset_id:
             raise AppError(422, "run_case_mismatch", f"Run {run.id} does not belong to case {case.id}")
-    elif case and not req.use_seeded_labels:
+    elif case and not req.use_seeded_labels and not req.dataset_version_id:
         run = DetectionRun.from_mongo(await db[Col.RUNS].find_one({"case_id": case.id}, sort=[("created_at", -1)]))
     if not case and not run:
         raise AppError(422, "missing_input", "Provide case_id or run_id")
@@ -92,6 +156,8 @@ async def gather_inputs(req: RcaRequest) -> dict:
     warnings: list[str] = []
     asset_id = case.asset_id if case else run.asset_id
     if run:
+        if req.dataset_version_id and run.dataset_version_id != req.dataset_version_id:
+            raise AppError(422, "run_version_mismatch", f"Run {run.id} is not associated with dataset version {req.dataset_version_id}.")
         version = DatasetVersion.from_mongo(await db[Col.VERSIONS].find_one({"id": run.dataset_version_id}))
         ds = SensorDataset.from_mongo(await db[Col.DATASETS].find_one({"id": run.dataset_id}))
         raw_iv = await db[Col.ANOMALIES].find({"run_id": run.id}).sort("start", 1).to_list(1000)
@@ -102,7 +168,7 @@ async def gather_inputs(req: RcaRequest) -> dict:
     else:
         if not case.dataset_id:
             raise AppError(422, "no_dataset", f"Case {case.id} has no linked dataset")
-        ds, version = await _version(case.dataset_id)
+        ds, version = await _version(case.dataset_id, req.dataset_version_id)
         raw_iv = await db[Col.ANOMALIES].find({"case_id": case.id, "method": "seeded_label"}).sort("start", 1).to_list(1000)
         baseline = None
         source = dict(ref_type="dataset_version", ref_id=version.id, dataset_version_id=version.id, hash="sha256:" + version.sha256)
@@ -133,7 +199,6 @@ async def gather_inputs(req: RcaRequest) -> dict:
     ref_basis = "trip" if trip is not None else ("last_fault_interval" if window else "dataset_end")
     ctx = rca.SensorCtx(frame=frame, baseline=baseline, window=window, flagged=flagged, interval_meta=meta, label_basis=label_basis, source=source)
 
-    docs = await _docs(case.id if case else None, asset_id)
     library = case is None
     if library:
         hyps = [dict(id=f"FM-{m['code'].upper()}", title=f"Signature consistent with {m['label'].lower()}", component=m["component"],
@@ -143,8 +208,11 @@ async def gather_inputs(req: RcaRequest) -> dict:
         hyps = [Hypothesis.from_mongo(d).model_dump() for d in await db[Col.HYPOTHESES].find({"case_id": case.id}).sort("id", 1).to_list(100)]
         if not hyps:
             warnings.append("No candidate causes are recorded for this case. CIRCUIT does not invent causes.")
+    docs = await _docs(case.id if case else None, asset_id, ds.id, version.id, ref)
+    docs, retrieval_metrics = await _retrieval_context(docs, hyps, version.id, ref)
     return dict(case=case, run=run, ds=ds, version=version, asset_id=asset_id, hyps=hyps, docs=docs, ctx=ctx, sensors=list(frame.columns),
-                ref=ref, ref_basis=ref_basis, library=library, warnings=warnings, source=source, anomaly_source=anomaly_source, smoothing=smoothing)
+                ref=ref, ref_basis=ref_basis, library=library, warnings=warnings, source=source, anomaly_source=anomaly_source,
+                smoothing=smoothing, retrieval_metrics=retrieval_metrics)
 
 
 def expand_excluded(docs: list, excluded: frozenset) -> frozenset:
@@ -164,11 +232,17 @@ def score_inputs(inp: dict, weights: Optional[dict] = None, penalty_weight: Opti
 
 
 async def _build(req: RcaRequest) -> RcaAnalysis:
+    started_ns = perf_counter_ns()
+    preparation_started_ns = started_ns
     inp = await gather_inputs(req)
+    preparation_ms = (perf_counter_ns() - preparation_started_ns) / 1_000_000
     case, run, ds, version, hyps, library, source = inp["case"], inp["run"], inp["ds"], inp["version"], inp["hyps"], inp["library"], inp["source"]
     warnings, asset_id, ref, ref_basis, smoothing = list(inp["warnings"]), inp["asset_id"], inp["ref"], inp["ref_basis"], inp["smoothing"]
     anomaly_source = inp["anomaly_source"]
+    warnings.extend(inp["retrieval_metrics"].get("warnings", []))
+    rca_started_ns = perf_counter_ns()
     result = await run_in_threadpool(score_inputs, inp)
+    rca_processing_ms = (perf_counter_ns() - rca_started_ns) / 1_000_000
     if not result["maintenance_available"]:
         warnings.append("No maintenance or inspection records available for this asset: every finding is limited confidence.")
 
@@ -178,14 +252,26 @@ async def _build(req: RcaRequest) -> RcaAnalysis:
     cited = sorted({f"{c['ref_id']}|{c['content_hash']}" for r in ranked for c in r["citations"]})
     fp = hashlib.sha256(json.dumps([source["hash"], cited, [h["id"] for h in hyps]]).encode()).hexdigest()
     origin = ds.origin if ds else "uploaded"
-    return RcaAnalysis(
+    analysis = RcaAnalysis(
         id=f"RCA-{uuid.uuid4().hex[:8].upper()}", case_id=case.id if case else None, run_id=run.id if run else None, asset_id=asset_id,
         anomaly_source=anomaly_source, dataset_id=ds.id if ds else None, dataset_version_id=version.id, input_origin=origin,
         input_label=INPUT_LABEL.get(origin, "COMPUTED ANALYSIS"), status=status, reference_time=ref, reference_basis=ref_basis,
         hypotheses=ranked, summary=result["summary"], warnings=warnings, sensor_roles=result["roles"], weights=rca.WEIGHTS,
         parameters={**rca.PARAMS, "smoothing_window": smoothing, "penalty_weight": rca.PENALTY_WEIGHT, "contradiction_strength": rca.CONTRA_STRENGTH},
-        retrieval_method="tfidf(sklearn, unigram+bigram, sublinear tf) + time-window + asset/case scope", input_fingerprint=fp,
+        retrieval_method=f"{inp['retrieval_metrics']['method']} (filtered corpus; TF-IDF fallback when semantic model is unavailable)",
+        retrieval_mode=inp["retrieval_metrics"]["method"],
+        retrieval_metrics=inp["retrieval_metrics"], input_fingerprint=fp,
+        execution_metrics={
+            "anomaly_detection_ms": (run.execution_metrics or {}).get("detection_ms") if run else None,
+            "retrieval_ms": inp["retrieval_metrics"].get("latency_ms", 0.0),
+            "rca_processing_ms": round(rca_processing_ms, 3),
+            "input_preparation_ms": round(preparation_ms, 3),
+            "total_ms": round((perf_counter_ns() - started_ns) / 1_000_000, 3),
+            "total_includes_persistence": False,
+        },
         created_at=datetime.now(timezone.utc))
+    analysis.execution_metrics["total_ms"] = round((perf_counter_ns() - started_ns) / 1_000_000, 3)
+    return analysis
 
 
 @router.get("/method", summary="Documented scoring weights, parameters and engineering rules")
@@ -219,13 +305,18 @@ async def get_analysis(analysis_id: str):
     return a
 
 
-@router.get("/retrieve", response_model=Page[RetrievalHit], summary="TF-IDF evidence retrieval for a case")
-async def retrieve(case_id: str, q: str = Query(..., min_length=2), limit: int = Query(10, ge=1, le=50)):
+@router.get("/retrieve", response_model=RetrievalResponse, summary="Hybrid evidence retrieval for a case")
+async def retrieve(case_id: str, q: str = Query(..., min_length=2), limit: int = Query(10, ge=1, le=50),
+                   method: str = Query("hybrid", pattern="^(hybrid|tfidf|semantic)$")):
     case = await get_case_or_404(case_id)
-    docs = await _docs(case.id, case.asset_id)
     ref = _ts(case.downtime_start) or pd.Timestamp.now(tz="UTC")
-    hits = [RetrievalHit(**h) for h in await run_in_threadpool(rca.retrieve, docs, q, ref, limit)]
-    return Page[RetrievalHit](items=hits, total=len(hits))
+    dataset, version = await _version(case.dataset_id) if case.dataset_id else (None, None)
+    docs = await _docs(case.id, case.asset_id, dataset.id if dataset else None,
+                       version.id if version else None, ref)
+    result = await run_in_threadpool(hybrid_rag.retrieve, docs, q, version.id if version else None, ref, limit, method)
+    return RetrievalResponse(items=[RetrievalHit(**h) for h in result.items], total=len(result.items), method=result.method,
+                             methods_used=result.methods_used, indexed_documents=result.indexed_documents,
+                             latency_ms=round(result.latency_ms, 3), warning=result.warning)
 
 
 LOOKUP = [("evidence", Col.EVIDENCE, "evidence_id"), ("maintenance_event", Col.MAINTENANCE, "id"), ("anomaly_interval", Col.ANOMALIES, "id"),

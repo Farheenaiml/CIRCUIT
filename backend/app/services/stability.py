@@ -21,6 +21,7 @@ from app.services.rca import gather_inputs, score_inputs
 router = APIRouter(prefix="/stability", tags=["rank stability"])
 
 LABEL = "RANK STABILITY FREQUENCIES (robustness of the ordering to input wobble), NOT probabilities of correctness."
+FRAGILITY_THRESHOLD = 0.20
 
 
 def _run_trials(inp: dict, req: StabilityRequest) -> dict:
@@ -64,13 +65,18 @@ def _run_trials(inp: dict, req: StabilityRequest) -> dict:
 @router.post("/evaluate", response_model=StabilityResult, summary="Run reproducible rank-stability perturbations")
 async def evaluate(req: StabilityRequest):
     a = await get_analysis(req.analysis_id)
-    inp = await gather_inputs(RcaRequest(case_id=a.case_id, run_id=a.run_id, use_seeded_labels=a.anomaly_source == "seeded_label"))
+    inp = await gather_inputs(RcaRequest(
+        case_id=a.case_id, run_id=a.run_id, dataset_version_id=a.dataset_version_id,
+        use_seeded_labels=a.anomaly_source == "seeded_label",
+    ))
     out = await run_in_threadpool(_run_trials, inp, req)
     return StabilityResult(
         analysis_id=a.id, case_id=a.case_id, trials=req.trials, seed=req.seed,
         settings={"weight_jitter": req.weight_jitter, "drop_probability": req.drop_probability,
                   "base_weights": engine.WEIGHTS, "base_penalty_weight": engine.PENALTY_WEIGHT,
+                  "fragility_threshold": FRAGILITY_THRESHOLD,
                   "engine": "phase3-rca", "rng": "python random.Random(seed*100003 + trial_index)"},
         base_leader=out["base_leader"], base_order=out["base_order"], leader_changed_fraction=out["leader_changed_fraction"],
+        fragile=out["leader_changed_fraction"] >= FRAGILITY_THRESHOLD, fragility_threshold=FRAGILITY_THRESHOLD,
         frequencies=out["frequencies"], label=LABEL,
-        note="Deterministic given the same analysis, trials, seed and settings. Frequencies describe ordering robustness, not correctness.")
+        note=f"Deterministic given the same analysis, trials, seed and settings. A ranking is marked sensitive when the leader changes in at least {FRAGILITY_THRESHOLD:.0%} of tested perturbations. Frequencies describe ordering robustness, not correctness.")

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Play, ShieldAlert } from "lucide-react";
 import type { Citation, RcaAnalysis } from "@/lib/types";
@@ -22,6 +22,7 @@ function Header({ a }: { a: RcaAnalysis }) {
         <span className="text-fg2" data-testid="rca-analysis-id">{a.id}</span><span>·</span>
         <span>{a.anomaly_source === "computed_detector" ? `detector run ${a.run_id}` : "seeded interval labels"}</span><span>·</span>
         <span>{a.dataset_version_id}</span><span>·</span><span>{fmtDateTime(a.created_at)}</span>
+        {a.retrieval_mode && <><span>·</span><span data-testid="rca-retrieval-mode">retrieval {a.retrieval_mode}</span></>}
         <OriginTag kind={a.input_origin === "synthetic_seed" ? "synthetic_input" : "computed"} />
         {a.anomaly_source === "seeded_label" && <OriginTag kind="seeded" />}
       </div>
@@ -39,6 +40,75 @@ function Summary({ a }: { a: RcaAnalysis }) {
     <section className="rounded-md border border-line-soft bg-surface p-4" data-testid="rca-summary">
       <h3 className="eyebrow mb-2">Why this order</h3>
       <ul className="space-y-1.5 text-[12.5px] leading-relaxed text-fg2">{a.summary.map((s) => <li key={s}>{s}</li>)}</ul>
+    </section>
+  );
+}
+
+function formatDuration(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return "Not recorded";
+  return ms < 1000 ? `${ms.toFixed(1)} ms` : `${(ms / 1000).toFixed(2)} s`;
+}
+
+function AnalysisMetrics({ analysis }: { analysis: RcaAnalysis }) {
+  const [manualBaseline, setManualBaseline] = useState("");
+  const metrics = analysis.execution_metrics ?? {};
+  const retrieval = analysis.retrieval_metrics ?? {};
+  const retrievedIds = Array.isArray(retrieval.retrieved_ids) ? retrieval.retrieved_ids : [];
+  const indexed = typeof retrieval.indexed_documents === "number" ? retrieval.indexed_documents : null;
+  const baselineMinutes = Number(manualBaseline);
+  const measuredMinutes = typeof metrics.total_ms === "number" ? metrics.total_ms / 60_000 : null;
+  const estimate = useMemo(() => (
+    manualBaseline.trim() && Number.isFinite(baselineMinutes) && baselineMinutes > 0 && measuredMinutes !== null
+      ? baselineMinutes - measuredMinutes
+      : null
+  ), [manualBaseline, baselineMinutes, measuredMinutes]);
+  const rows = [
+    ["Anomaly detection", formatDuration(metrics.anomaly_detection_ms)],
+    ["Hybrid RAG retrieval", formatDuration(metrics.retrieval_ms)],
+    ["RCA scoring", formatDuration(metrics.rca_processing_ms)],
+    ["Total backend analysis", formatDuration(metrics.total_ms)],
+  ] as const;
+  return (
+    <section className="rounded-md border border-line-soft bg-surface p-4" data-testid="rca-analysis-metrics">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="eyebrow">Measured execution</h3>
+        <span className="font-mono text-[10px] text-muted">backend timings · persistence excluded from total</span>
+      </div>
+      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {rows.map(([label, value]) => (
+          <div key={label} className="rounded-sm border border-line-soft px-3 py-2">
+            <dt className="text-[11px] text-muted">{label}</dt>
+            <dd className="num mt-1 text-[14px] text-fg">{value}</dd>
+          </div>
+        ))}
+        <div className="rounded-sm border border-line-soft px-3 py-2">
+          <dt className="text-[11px] text-muted">Evidence retrieved</dt>
+          <dd className="num mt-1 text-[14px] text-fg">
+            {retrievedIds.length}{indexed === null ? "" : ` / ${indexed} indexed`}
+          </dd>
+        </div>
+        <div className="rounded-sm border border-line-soft px-3 py-2">
+          <dt className="text-[11px] text-muted">Hypotheses generated</dt>
+          <dd className="num mt-1 text-[14px] text-fg">{analysis.hypotheses.length}</dd>
+        </div>
+      </dl>
+      <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-line-soft pt-3">
+        <label className="block">
+          <span className="mb-1 block text-[11px] text-muted">Manual investigation baseline (minutes, optional)</span>
+          <input
+            type="number" min="0.1" step="0.1" value={manualBaseline}
+            onChange={(event) => setManualBaseline(event.target.value)}
+            placeholder="Enter your own baseline"
+            className="h-8 w-52 rounded-sm border border-line bg-bg px-2 text-[12px] text-fg outline-none focus:border-fg2/60"
+            data-testid="analyst-baseline-input"
+          />
+        </label>
+        <p className="text-[11px] text-muted" data-testid="analyst-time-estimate">
+          {estimate === null
+            ? "Enter a baseline to see an illustrative comparison."
+            : `${estimate >= 0 ? `${estimate.toFixed(2)} min` : `${Math.abs(estimate).toFixed(2)} min longer`} estimated difference; this is not measured analyst time saved or downtime avoided.`}
+        </p>
+      </div>
     </section>
   );
 }
@@ -83,6 +153,7 @@ export function RcaPanel({ caseId, runId, hasRun }: { caseId?: string; runId?: s
       ) : (
         <motion.div key={a.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="space-y-6">
           <Header a={a} />
+          <AnalysisMetrics analysis={a} />
           {a.hypotheses.length === 0 ? <EmptyState title="No candidate causes to rank" description="No hypotheses are recorded for this case. CIRCUIT does not invent causes." testId="rca-no-hypotheses" /> : (
             <>
               <Summary a={a} />

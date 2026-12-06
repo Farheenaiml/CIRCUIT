@@ -33,6 +33,10 @@ export const useDataset = (id: string | null) =>
 export const useCases = (status?: string) => useQuery({ queryKey: qk.cases(status), queryFn: () => api.cases(status) });
 export const useCaseDetail = (id: string) => useQuery({ queryKey: qk.caseDetail(id), queryFn: () => api.caseDetail(id), enabled: !!id });
 export const useReports = () => useQuery({ queryKey: qk.reports, queryFn: api.reports });
+export const useGenerateReport = () => {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.generateReport, onSuccess: () => qc.invalidateQueries({ queryKey: qk.reports }) });
+};
 export const useDatasetSeries = (id: string | undefined, version?: number) =>
   useQuery({ queryKey: ["dataset-series", id, version ?? "latest"], queryFn: () => api.datasetSeries(id!, version), enabled: !!id });
 export const useRuns = (p: { dataset_id?: string; case_id?: string }) =>
@@ -75,9 +79,19 @@ export function useArchiveScenario() {
 
 export const useLedger = (caseId: string) =>
   useQuery({ queryKey: ["ledger", caseId], queryFn: () => api.ledger(caseId), enabled: !!caseId, refetchOnWindowFocus: false });
+export const useSealLedger = (caseId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.sealLedger(caseId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["ledger", caseId] }),
+  });
+};
 export const useReplay = (caseId: string) =>
   useQuery({ queryKey: ["replay", caseId], queryFn: () => api.replay(caseId), enabled: !!caseId, staleTime: Infinity });
+export const useReplayRca = () =>
+  useMutation({ mutationFn: ({ caseId, t, analysisId }: { caseId: string; t: string; analysisId?: string }) => api.replayRca(caseId, t, analysisId) });
 export const useStability = () => useMutation({ mutationFn: api.stability });
+export const useRunBenchmark = () => useMutation({ mutationFn: api.runBenchmark });
 
 export function useRunDetection() {
   const qc = useQueryClient();

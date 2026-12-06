@@ -100,7 +100,8 @@ export interface DetectionRun {
   sensors_skipped: { sensor: string; reason: string }[];
   baselines: { sensor: string; median: number; mad: number; scale_used: number; scale_method: string }[];
   contributions: Record<string, number>; fault_interval_count: number; shutdown_interval_count: number;
-  flagged_points: number; lineage: LineageStep[]; warnings: string[]; computed: boolean; input_origin?: string | null; created_at: string;
+  flagged_points: number; lineage: LineageStep[]; warnings: string[]; execution_metrics?: Record<string, number>;
+  computed: boolean; input_origin?: string | null; created_at: string;
 }
 
 export interface DetectionRunDetail {
@@ -142,7 +143,8 @@ export interface CaseDetail {
 
 export interface InvestigationReport {
   id: string; case_id: string; title: string; status: "draft" | "final"; format: "pdf" | "html" | "json";
-  file_path: string | null; sections: string[]; created_at: string;
+  file_path: string | null; sections: string[]; verification_status: "verified" | "unverified" | "failed";
+  verification_details: Record<string, unknown>; created_at: string;
 }
 
 export interface DashboardSummary {
@@ -184,7 +186,25 @@ export interface RcaAnalysis {
   input_origin: string; input_label: string; status: "ranked" | "limited" | "insufficient"; reference_time: string | null;
   reference_basis: string; hypotheses: RankedHypothesis[]; summary: string[]; warnings: string[];
   sensor_roles: Record<string, string>; weights: Record<string, number>; parameters: Record<string, unknown>;
-  retrieval_method: string; input_fingerprint: string; computed: boolean; created_at: string;
+  retrieval_method: string; retrieval_mode?: "none" | "tfidf" | "semantic" | "hybrid" | "tfidf_fallback" | "mixed";
+  retrieval_metrics?: Record<string, unknown>;
+  execution_metrics?: {
+    anomaly_detection_ms?: number | null; retrieval_ms?: number; rca_processing_ms?: number;
+    input_preparation_ms?: number; total_ms?: number; total_includes_persistence?: boolean;
+  };
+  input_fingerprint: string; computed: boolean; created_at: string;
+}
+
+export interface BenchmarkRequest { fault_type: FaultType; detectors?: DetectorName[]; seed?: number }
+export type FaultType = "bearing_wear" | "lubricant_degradation" | "sensor_drift" | "filter_fouling";
+export interface BenchmarkDetectorResult {
+  detector: DetectorName; threshold: number; precision: number; recall: number; f1: number;
+  detection_delay_minutes: number | null; detected_fault_points: number;
+  fault_intervals: { start: string; end: string; affected_sensors: string[] }[]; trip_at: string;
+}
+export interface BenchmarkResponse {
+  scenario_id: string; fault_type: FaultType; fault_label: string; seed: number; synthetic: boolean; row_count: number;
+  injected_at: string; trip_at: string; results: BenchmarkDetectorResult[]; disclaimer: string; computed_at: string;
 }
 
 export interface RcaRequest { case_id?: string; run_id?: string; use_seeded_labels?: boolean }
@@ -237,7 +257,8 @@ export interface LedgerEntry {
 }
 export interface LedgerResponse {
   case_id: string; sealed_at: string | null; entry_count: number; chain_state: VerifyState;
-  verified: number; mismatched: number; unverifiable: number; entries: LedgerEntry[]; note: string; limitations: string[];
+  verified: number; mismatched: number; unverifiable: number; entries: LedgerEntry[]; unsealed_evidence_ids: string[];
+  note: string; limitations: string[];
 }
 
 // ── Phase 5: Incident Replay ──
@@ -250,7 +271,8 @@ export interface ReplayEvidence {
   content_hash: string | null; future_only: boolean;
 }
 export interface ReplayBundle {
-  case_id: string; window_start: string | null; window_end: string | null; trip_at: string | null;
+  case_id: string; dataset_id: string | null; dataset_version_id: string | null;
+  window_start: string | null; window_end: string | null; trip_at: string | null;
   sensors: { timestamps: string[]; downsample_step: number; channels: ReplayChannel[] };
   intervals: ReplayInterval[]; events: ReplayEvent[]; evidence: ReplayEvidence[];
   has_historical_snapshots: boolean; ranking_disclaimer: string;
@@ -264,6 +286,6 @@ export interface StabilityFrequency {
 export interface StabilityResult {
   analysis_id: string; case_id: string | null; trials: number; seed: number; settings: Record<string, unknown>;
   base_leader: string | null; base_order: string[]; leader_changed_fraction: number;
-  frequencies: StabilityFrequency[]; label: string; note: string;
+  fragile: boolean; fragility_threshold: number; frequencies: StabilityFrequency[]; label: string; note: string;
 }
 export interface StabilityRequest { analysis_id: string; trials?: number; seed?: number; weight_jitter?: number; drop_probability?: number }

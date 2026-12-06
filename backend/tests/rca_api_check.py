@@ -1,3 +1,8 @@
+raise SystemExit(
+    "Refusing to run the legacy API check: it uploads datasets and writes detector/RCA records to "
+    "an arbitrary backend. Use the isolated SQLite pytest suite instead."
+)
+
 import json, subprocess, sys, urllib.request
 import numpy as np
 

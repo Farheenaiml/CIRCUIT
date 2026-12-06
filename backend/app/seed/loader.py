@@ -7,16 +7,21 @@ import pandas as pd
 from app.contracts.assets import Asset, MaintenanceEvent, SensorSeries
 from app.contracts.evidence import AnomalyInterval, EvidenceItem
 from app.contracts.investigation import Hypothesis, InvestigationCase
-from app.core.db import Col, get_db
+from app.core.db import Col, get_db, transaction
 from app.seed import compressor_case as seed
 from app.services.ingestion import register_dataset
 
 logger = logging.getLogger("circuit.seed")
-SEEDED_COLLECTIONS = [Col.ASSETS, Col.SERIES, Col.MAINTENANCE, Col.ANOMALIES, Col.EVIDENCE, Col.HYPOTHESES, Col.CASES]
+SEEDED_COLLECTIONS = [Col.EVIDENCE, Col.HYPOTHESES, Col.ANOMALIES, Col.MAINTENANCE, Col.SERIES, Col.CASES, Col.ASSETS]
 
 
 async def load_seed(force: bool = False) -> dict:
     db = get_db()
+    async with transaction(db):
+        return await _load_seed(db, force)
+
+
+async def _load_seed(db, force: bool) -> dict:
     meta = await db[Col.META].find_one({"key": "seed"})
     if meta and meta.get("version") == seed.SEED_VERSION and not force:
         return {"status": "already_loaded", "version": seed.SEED_VERSION}
@@ -32,8 +37,11 @@ async def load_seed(force: bool = False) -> dict:
     for col in SEEDED_COLLECTIONS:
         await db[col].delete_many({"synthetic": True} if col != Col.SERIES else {"origin": "synthetic_seed"})
     seed_ids = [f"DS-{a['tag'].replace('-', '')}-SEED" for a in seed.ASSETS]
-    for col, field in ((Col.DATASETS, "id"), (Col.VERSIONS, "dataset_id")):
-        await db[col].delete_many({field: {"$in": seed_ids}})
+    seed_version_ids = [f"{dataset_id}-v1" for dataset_id in seed_ids]
+    for col in (Col.QUALITY, Col.TRANSFORMS):
+        await db[col].delete_many({"dataset_version_id": {"$in": seed_version_ids}})
+    await db[Col.VERSIONS].delete_many({"dataset_id": {"$in": seed_ids}})
+    await db[Col.DATASETS].delete_many({"id": {"$in": seed_ids}})
 
     open_by_asset: dict[str, list[str]] = {}
     for c in cases:

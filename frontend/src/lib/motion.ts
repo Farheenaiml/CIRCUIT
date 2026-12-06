@@ -13,7 +13,7 @@ export const stagger = (step = 0.06, delay = 0): Variants => ({
 });
 
 export const pageTransition = {
-  initial: { opacity: 0, y: 8 },
+  initial: { opacity: 1, y: 8 },
   animate: { opacity: 1, y: 0, transition: { duration: 0.35, ease } },
-  exit: { opacity: 0, y: -6, transition: { duration: 0.18 } },
+  exit: { opacity: 1, y: -6, transition: { duration: 0.18 } },
 };

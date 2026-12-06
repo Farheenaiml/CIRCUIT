@@ -3,6 +3,13 @@
 Direct Mongo tampering always uses a fresh AsyncIOMotorClient per asyncio.run and restores the exact
 original document (replace_one) in a finally block, leaving the ledger VERIFIED.
 """
+import pytest
+
+pytest.skip(
+    "Retired live-service regression suite; use isolated SQLite tests instead.",
+    allow_module_level=True,
+)
+
 import asyncio
 import copy
 import os

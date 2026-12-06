@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -93,4 +93,6 @@ class InvestigationReport(BaseDocument):
     format: Literal["pdf", "html", "json"]
     file_path: Optional[str] = None
     sections: list[str] = Field(default_factory=list)
+    verification_status: Literal["verified", "unverified", "failed"] = "unverified"
+    verification_details: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime

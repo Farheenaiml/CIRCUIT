@@ -53,6 +53,8 @@ class ReplayEvidence(BaseModel):
 
 class ReplayBundle(BaseModel):
     case_id: str
+    dataset_id: Optional[str] = None
+    dataset_version_id: Optional[str] = None
     window_start: Optional[str] = None
     window_end: Optional[str] = None
     trip_at: Optional[str] = None

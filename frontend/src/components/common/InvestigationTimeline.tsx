@@ -66,7 +66,7 @@ function Track({ start, end, lanes, anomalies, events }: TrackProps) {
         </div>
       </div>
       <div className="grid grid-cols-[150px_1fr] gap-3">
-        <span />
+        <span className="font-mono text-[9px] text-muted">UTC</span>
         <div className="relative h-4">
           {ticks.map((t, i) => (
             <span key={t} style={{ left: `${(i / 6) * 100}%` }} className={cn("num absolute text-[10px] text-muted", i === 0 ? "" : i === 6 ? "-translate-x-full" : "-translate-x-1/2")}>

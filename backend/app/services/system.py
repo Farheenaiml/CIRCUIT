@@ -46,7 +46,9 @@ async def health():
 async def config():
     meta = await get_db()[Col.META].find_one({"key": "seed"}) or {}
     return PublicConfig(app_name=settings.app_name, app_env=settings.app_env, api_version=settings.api_version,
-                        database_engine="MongoDB", database_name=settings.db_name, storage_backend="local_filesystem",
+                        database_engine="SQLite" if settings.database_backend == "sqlite" else "MongoDB",
+                        database_name=settings.sqlite_database_path.name if settings.database_backend == "sqlite" else settings.db_name,
+                        storage_backend="local_filesystem",
                         max_upload_mb=settings.max_upload_mb, seed_version=meta.get("version"), seed=meta.get("seed"))
 
 

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.contracts.common import BaseDocument, DataOrigin, Provenance
 
@@ -58,5 +58,28 @@ class MaintenanceEvent(BaseDocument):
     description: str
     technician: str
     parts: list[str] = Field(default_factory=list)
+    case_id: Optional[str] = None
+    dataset_version_id: Optional[str] = None
     synthetic: bool = True
     provenance: Provenance
+
+
+class MaintenanceEventIn(BaseModel):
+    id: Optional[str] = None
+    performed_at: datetime
+    work_order: str
+    event_type: Literal["preventive", "corrective", "inspection", "lubrication", "replacement"]
+    description: str = Field(min_length=1, max_length=10000)
+    technician: str
+    parts: list[str] = Field(default_factory=list)
+    case_id: Optional[str] = None
+    dataset_version_id: Optional[str] = None
+    synthetic: bool = False
+    provenance: Provenance
+
+    @field_validator("performed_at")
+    @classmethod
+    def require_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("performed_at must include a timezone.")
+        return value

@@ -1,7 +1,8 @@
 from datetime import datetime
+from math import isfinite
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.contracts.common import BaseDocument
 from app.contracts.rca import ScoreBreakdown
@@ -11,7 +12,29 @@ class CfRequest(BaseModel):
     analysis_id: str
     disabled_refs: list[str] = Field(default_factory=list)
     weights: Optional[dict[str, float]] = Field(None, description="temporal/sensor/maintenance/rules; normalised to sum 1")
-    penalty_weight: Optional[float] = Field(None, ge=0, le=1)
+    penalty_weight: Optional[float] = Field(None, ge=0, le=1, allow_inf_nan=False)
+
+    @field_validator("weights")
+    @classmethod
+    def validate_weights(cls, value: Optional[dict[str, float]]) -> Optional[dict[str, float]]:
+        if value is None:
+            return value
+        allowed = {"temporal", "sensor", "maintenance", "rules"}
+        unknown = sorted(set(value) - allowed)
+        if unknown:
+            raise ValueError(f"Unsupported weight key(s): {', '.join(unknown)}.")
+        if any(not isfinite(weight) or weight < 0 for weight in value.values()):
+            raise ValueError("Weights must be finite, non-negative numbers.")
+        if not any(weight > 0 for weight in value.values()):
+            raise ValueError("At least one weight must be greater than zero.")
+        return value
+
+    @field_validator("disabled_refs")
+    @classmethod
+    def validate_disabled_refs(cls, value: list[str]) -> list[str]:
+        if any(not ref.strip() for ref in value):
+            raise ValueError("disabled_refs must contain non-empty record IDs.")
+        return value
 
 
 class CfScenarioCreate(CfRequest):

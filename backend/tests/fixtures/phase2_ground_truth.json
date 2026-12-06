@@ -1,0 +1,24 @@
+{
+  "asset_id": "AST-C201",
+  "dataset_id": "DS-P2-C201-SYNTH",
+  "case_id": "INV-P2-C201-SYNTH",
+  "synthetic": true,
+  "trip_at": "2026-01-14T12:00:00+00:00",
+  "intended_failure_mechanism": "Lubricant viscosity below specification leading to reduced bearing film strength and progressive thermal/vibration distress.",
+  "expected_supporting_record_ids": [
+    "P2-MR-LUBE-001"
+  ],
+  "expected_context_record_ids": [
+    "P2-MR-WO-002"
+  ],
+  "expected_contradictory_record_ids": [
+    "P2-MR-INSP-003"
+  ],
+  "must_exclude_record_ids": [
+    "P2-MR-FUTURE-004",
+    "P2-MR-OTHER-ASSET-005",
+    "P2-MR-OTHER-VERSION-006"
+  ],
+  "test_only": true,
+  "warning": "Ground truth must never be supplied to retrieval, detector, or RCA inputs."
+}

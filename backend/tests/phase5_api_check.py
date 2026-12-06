@@ -3,6 +3,11 @@
 Usage: python tests/phase5_api_check.py <BASE_URL>
 Mutates and restores one evidence doc directly in Mongo to prove ledger tamper detection.
 """
+raise SystemExit(
+    "Refusing to run the legacy live-service check: it calls a remote API, mutates MongoDB, "
+    "and may reload the synthetic seed. Use the isolated SQLite pytest suite instead."
+)
+
 import json
 import os
 import sys

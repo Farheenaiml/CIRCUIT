@@ -1,6 +1,7 @@
 """Anomaly boundary: seeded interval labels (Phase 1) and real detector runs (Phase 2)."""
 import uuid
 from datetime import datetime, timezone
+from time import perf_counter_ns
 from typing import Optional
 
 import numpy as np
@@ -15,7 +16,7 @@ from app.contracts.data import DatasetVersion, SensorDataset
 from app.contracts.detection import DetectionRequest, DetectionRun, DetectionRunDetail, ScoreSeries
 from app.contracts.evidence import AnomalyInterval
 from app.core.config import settings
-from app.core.db import Col, get_db
+from app.core.db import Col, get_db, transaction
 from app.core.errors import NotFound
 
 router = APIRouter(prefix="/anomaly", tags=["anomaly"])
@@ -71,12 +72,17 @@ async def _resolve_trip(req: DetectionRequest, ds: SensorDataset) -> tuple[Optio
 
 @router.post("/runs", response_model=DetectionRunDetail, status_code=201, summary="Run a detector on a dataset version")
 async def create_run(req: DetectionRequest):
+    started_ns = perf_counter_ns()
     db = get_db()
     ds, version = await _resolve_version(req.dataset_id, req.version)
     trip_at, trip_source, case_id = await _resolve_trip(req, ds)
+    preprocessing_started_ns = perf_counter_ns()
     frame, lineage = await run_in_threadpool(load_version_frame, settings.storage_dir, version.file_path, req.smoothing_window)
+    preprocessing_ms = (perf_counter_ns() - preprocessing_started_ns) / 1_000_000
     trip_ts = pd.Timestamp(trip_at).tz_convert("UTC") if trip_at else None
+    detection_started_ns = perf_counter_ns()
     res = await run_in_threadpool(detect, frame, req.detector, req.threshold, req.baseline_fraction, trip_ts)
+    detection_ms = (perf_counter_ns() - detection_started_ns) / 1_000_000
     times = frame.index.to_pydatetime()
     if trip_source == "none" and res.trip_idx is not None:
         trip_at, trip_source = times[res.trip_idx], "detected_shutdown"
@@ -115,13 +121,20 @@ async def create_run(req: DetectionRequest):
         trip_at=trip_at, trip_source=trip_source, sensors_analysed=res.analysed, sensors_skipped=res.skipped, baselines=res.baselines,
         contributions=res.contributions, fault_interval_count=sum(i.label == "abnormal" for i in intervals),
         shutdown_interval_count=sum(i.label == "shutdown" for i in intervals), flagged_points=res.flagged_points,
-        lineage=lineage, warnings=res.warnings, input_origin=ds.origin, created_at=datetime.now(timezone.utc))
+        lineage=lineage, warnings=res.warnings, input_origin=ds.origin,
+        execution_metrics={
+            "preprocessing_ms": round(preprocessing_ms, 3),
+            "detection_ms": round(detection_ms, 3),
+            "total_ms": round((perf_counter_ns() - started_ns) / 1_000_000, 3),
+        },
+        created_at=datetime.now(timezone.utc))
     scores = {"run_id": run_id, "timestamps": [t.isoformat() for t in times],
               "score": [None if np.isnan(v) else round(float(v), 5) for v in res.score], "state": [str(s) for s in res.state]}
-    await db[Col.RUN_SCORES].insert_one(dict(scores))
-    if intervals:
-        await db[Col.ANOMALIES].insert_many([i.to_mongo() for i in intervals])
-    await db[Col.RUNS].insert_one(run.to_mongo())
+    async with transaction(db):
+        await db[Col.RUN_SCORES].insert_one(dict(scores))
+        if intervals:
+            await db[Col.ANOMALIES].insert_many([i.to_mongo() for i in intervals])
+        await db[Col.RUNS].insert_one(run.to_mongo())
     return DetectionRunDetail(run=run, intervals=intervals, scores=_downsample(scores, 1500))
 
 

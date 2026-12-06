@@ -71,6 +71,7 @@ class DetectionRun(BaseDocument):
     flagged_points: int
     lineage: list[LineageStep] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    execution_metrics: dict[str, Any] = Field(default_factory=dict)
     computed: bool = True
     input_origin: Optional[str] = None
     created_at: datetime

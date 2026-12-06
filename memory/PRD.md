@@ -31,6 +31,14 @@ Reliability engineers, plant operations leads, auditors reviewing an RCA.
 - Tests: backend/tests/test_rca_phase3.py (8 pass), backend/tests/rca_api_check.py. Test iteration 3 fixes: dataset-page RCA, run smoothing reused, sensor citations point at the interval containing the peak shift.
 - Open from iteration 3: RCA routes unauthenticated (app has no auth), source toggle doesn't switch displayed analysis, temporal top-3 averaging, evidence-panel focus uses seeded links only, no RCA history picker, fresh seed has no run/RCA, summary omits evidence names, EV citations not resolved via API, window includes trip instant, run/version id lookups unindexed, computed intervals not marked synthetic; Phase 2 items (interpolation look-ahead, fixed 3.5 affected-sensor cutoff, 3-sample minimum, low-reading shutdown masking).
 
+## Phase 4 implemented (2026-12-06)
+- AI review (services/agents.py, /api/agents/reviews): Investigator + Skeptic on anthropic/claude-sonnet-5-5 via Emergent key; facts-only prompt; statements typed verified/interpretation/uncertainty; citations validated against analysis citations + stored records; unsupported decimals dropped; labelled deterministic fallback; affects_scores=false.
+- Counterfactual lab (services/counterfactual.py, /api/counterfactual/*): disable/restore evidence (linked same-source records excluded too; disabled anomaly intervals mute their sensors), weights normalised, penalty weight; real Phase 3 engine; original vs modified deltas; scenarios save/list/load/soft-archive.
+- Engine: temporal = sum(top-3)/3; TF-IDF fitted on full corpus with exclusions.
+- UI: workspace "AI review" tab; Counterfactual route activated; asset photos in colour (landing stays mono); lazy routes + Vite dep pre-bundling/warmup; 30 s API timeout (reviews 180 s); route error boundary.
+- Tests: backend/tests/phase4_api_check.py 26/26 pass; test_rca_phase3.py 8/8.
+- Open from test iteration 4: semantic check of LLM claims vs cited text, hash re-verification, auth on new routes, run/version citations not toggleable, scenario reload uses live inputs, Settings/dashboard charts ignore query errors, version switch keeps old run in findings tab, review history picker, archive confirmation/restore, extra indexes, malformed-LLM-JSON fallback, rule-based Skeptic alternatives limited to 0.25 gap.
+
 ## Backlog
 - P1: case status transitions; error states for secondary queries; case search; anomaly→case links; dataset re-upload as new version; epoch timestamps in CSV; in-app reduce-motion for charts; UTC consistency in charts; Mongo indexes for dataset queries.
 - P2 (phases): Phase 2 preprocessing & schema mapping; Phase 3 detection & log extraction; Phase 4 retrieval, evidence mapping, knowledge graph; Phase 5 scoring & agents; Phase 6 counterfactual & stability; Phase 7 replay & ledger; Phase 8 benchmark & reports.

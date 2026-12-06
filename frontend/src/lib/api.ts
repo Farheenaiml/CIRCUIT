@@ -20,12 +20,18 @@ function toError(status: number, body: unknown): ApiError {
   return new ApiError(status, `http_${status}`, `Request failed with status ${status}`);
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, timeoutMs = 30_000): Promise<T> {
   let res: Response;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    res = await fetch(`${API_BASE}${path}`, init);
+    res = await fetch(`${API_BASE}${path}`, { ...init, signal: ctrl.signal });
   } catch {
-    throw new ApiError(0, "network_error", "Cannot reach the CIRCUIT API. Is the backend running?");
+    throw ctrl.signal.aborted
+      ? new ApiError(0, "timeout", "The CIRCUIT API took too long to respond. Please retry.")
+      : new ApiError(0, "network_error", "Cannot reach the CIRCUIT API. Is the backend running?");
+  } finally {
+    clearTimeout(timer);
   }
   const body = await res.json().catch(() => null);
   if (!res.ok) throw toError(res.status, body);
@@ -42,6 +48,8 @@ function uploadDataset(form: FormData, onProgress?: (pct: number) => void): Prom
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API_BASE}/ingestion/datasets`);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100));
+    xhr.timeout = 300_000;
+    xhr.ontimeout = () => reject(new ApiError(0, "timeout", "Upload timed out. Please retry."));
     xhr.onerror = () => reject(new ApiError(0, "network_error", "Upload failed: network error"));
     xhr.onload = () => {
       let body: unknown = null;
@@ -85,7 +93,7 @@ export const api = {
   record: (id: string) => request<ResolvedRecord>(`/rca/records/${encodeURIComponent(id)}`),
   reviews: (p: { analysis_id: string; role: string }) => request<Page<AgentReview>>(`/agents/reviews${qs(p)}`),
   createReview: (body: { analysis_id: string; role: string; mode: string }) =>
-    request<AgentReview>("/agents/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    request<AgentReview>("/agents/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, 180_000),
   evaluateCf: (body: CfRequest) =>
     request<CfResult>("/counterfactual/evaluate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   scenarios: (case_id: string) => request<Page<CfScenario>>(`/counterfactual/scenarios${qs({ case_id })}`),

@@ -7,6 +7,7 @@ import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { CommandPalette } from "./CommandPalette";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
+import { RouteErrorBoundary } from "@/components/common/RouteErrorBoundary";
 
 export function AppShell() {
   const location = useLocation();
@@ -39,7 +40,7 @@ export function AppShell() {
             {...pageTransition}
             className={fullBleed ? "min-w-0 flex-1" : "mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-6 py-8 lg:px-10 lg:py-10"}
           >
-            <Suspense fallback={<LoadingSkeleton />}><Outlet /></Suspense>
+            <RouteErrorBoundary key={location.pathname}><Suspense fallback={<LoadingSkeleton />}><Outlet /></Suspense></RouteErrorBoundary>
           </motion.main>
         </AnimatePresence>
       </div>

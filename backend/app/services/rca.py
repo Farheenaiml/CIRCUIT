@@ -157,7 +157,9 @@ def score_inputs(inp: dict, weights: Optional[dict] = None, penalty_weight: Opti
     excluded = expand_excluded(inp["docs"], excluded)
     ctx = inp["ctx"]
     if excluded:
-        ctx = replace(ctx, flagged={s: [i for i in ids if i not in excluded] for s, ids in ctx.flagged.items()})
+        flagged = {s: [i for i in ids if i not in excluded] for s, ids in ctx.flagged.items()}
+        muted = frozenset(s for s, ids in ctx.flagged.items() if ids and not flagged[s])
+        ctx = replace(ctx, flagged=flagged, muted=muted)
     return rca.rank(inp["hyps"], inp["docs"], ctx, inp["sensors"], inp["ref"], inp["library"], weights, penalty_weight, excluded)
 
 

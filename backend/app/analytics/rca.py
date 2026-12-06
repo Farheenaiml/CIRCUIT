@@ -88,6 +88,7 @@ class SensorCtx:
     interval_meta: dict[str, dict]
     label_basis: str
     source: dict
+    muted: frozenset = frozenset()
 
     def shift(self, sensor: str) -> Optional[tuple[float, Optional[pd.Timestamp], pd.Timestamp]]:
         if self.window is None or sensor not in self.frame:
@@ -198,6 +199,9 @@ def _sensor_checks(mode: dict, ctx: Optional[SensorCtx], roles: dict[str, str], 
     for role, direction in evaluable:
         s, sh, sign = roles[role], shifts[roles[role]], 1 if direction == "up" else -1
         name = f"{s} expected {direction}"
+        if s in ctx.muted:
+            checks.append(dict(name=name, passed=None, detail="Excluded in counterfactual"))
+            continue
         if sh is None:
             checks.append(dict(name=name, passed=None, detail="Not evaluable (no fault window or too few points)"))
             if ctx.flagged.get(s):
@@ -216,14 +220,14 @@ def _sensor_checks(mode: dict, ctx: Optional[SensorCtx], roles: dict[str, str], 
             checks.append(dict(name=name, passed=False, detail=f"Moved opposite to expectation (robust z {z:+.1f})"))
             cits.append(_sensor_ref(ctx, s, ref, "contradicts", "sensor_rule", f"Mode predicts {s} {direction}, but it moved the other way (z {z:+.1f}).", sh[2]))
     for a, b in mode["leads"]:
-        if a in roles and b in roles:
+        if a in roles and b in roles and not {roles[a], roles[b]} & ctx.muted:
             oa, ob = (shifts[roles[a]] or (0, None))[1], (shifts[roles[b]] or (0, None))[1]
             if oa is None or ob is None:
                 checks.append(dict(name=f"{roles[a]} leads {roles[b]}", passed=None, detail="Onset not detected on both channels"))
             else:
                 checks.append(dict(name=f"{roles[a]} leads {roles[b]}", passed=bool(oa <= ob), detail=f"Onsets {oa.isoformat()} vs {ob.isoformat()}"))
     for role in mode["absent"]:
-        if role in roles:
+        if role in roles and roles[role] not in ctx.muted:
             s, sh = roles[role], shifts[roles[role]]
             if sh is None:
                 checks.append(dict(name=f"{s} uncorroborated", passed=None, detail="Not evaluable"))
@@ -243,7 +247,7 @@ def score_one(h: dict, docs: list[Doc], sims: np.ndarray, ctx: Optional[SensorCt
     s_score = None
     if mode:
         sc, checks, s_score = _sensor_checks(mode, ctx, roles, ref)
-        cits += sc
+        cits += [c for c in sc if c["ref_id"] not in excluded]
     sup = [c for c in cits if c["polarity"] == "supports"]
     con = [c for c in cits if c["polarity"] == "contradicts"]
     tws = sorted((c["temporal_weight"] for c in sup if c["temporal_weight"] is not None), reverse=True)[:PARAMS["top_k_temporal"]]

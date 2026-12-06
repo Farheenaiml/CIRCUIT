@@ -119,6 +119,12 @@ Errors always return `{"error": {"code", "message", "details", "request_id"}}`.
 - Score: `final = (0.20·T + 0.30·S + 0.20·M + 0.30·R) × (1 − 0.6·C)`. Sensor flags are association, not causation.
 - Tests: `cd backend && python -m pytest tests/test_rca_phase3.py -q`.
 
+## Phase 4 — AI review & counterfactual lab
+
+- `POST /api/agents/reviews` `{analysis_id, role: investigator|skeptic, mode: llm|deterministic}`; `GET /api/agents/reviews`.
+- `POST /api/counterfactual/evaluate`, `/api/counterfactual/scenarios` (POST, GET, GET /{id}, DELETE = soft archive).
+- LLM reviews never change RCA scores. Tests: `python backend/tests/phase4_api_check.py <BASE_URL>`.
+
 ## Data honesty
 
 - Seeded records carry `synthetic: true` and `provenance` (`generator`, `seed: 42`).

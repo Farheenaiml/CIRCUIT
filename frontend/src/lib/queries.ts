@@ -1,0 +1,47 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "./api";
+
+export const qk = {
+  health: ["health"] as const,
+  config: ["config"] as const,
+  modules: ["modules"] as const,
+  dashboard: ["dashboard"] as const,
+  assets: (p: object) => ["assets", p] as const,
+  asset: (id: string) => ["asset", id] as const,
+  series: (id: string, p: object) => ["series", id, p] as const,
+  maintenance: (id: string) => ["maintenance", id] as const,
+  datasets: (assetId?: string) => ["datasets", assetId ?? "all"] as const,
+  dataset: (id: string) => ["dataset", id] as const,
+  cases: (status?: string) => ["cases", status ?? "all"] as const,
+  caseDetail: (id: string) => ["case", id] as const,
+  reports: ["reports"] as const,
+};
+
+export const useHealth = () => useQuery({ queryKey: qk.health, queryFn: api.health, refetchInterval: 30_000, retry: 0 });
+export const useConfig = () => useQuery({ queryKey: qk.config, queryFn: api.config });
+export const useModules = () => useQuery({ queryKey: qk.modules, queryFn: api.modules, staleTime: Infinity });
+export const useDashboard = () => useQuery({ queryKey: qk.dashboard, queryFn: api.dashboard });
+export const useAssets = (p: { status?: string; q?: string } = {}) => useQuery({ queryKey: qk.assets(p), queryFn: () => api.assets(p) });
+export const useAsset = (id: string) => useQuery({ queryKey: qk.asset(id), queryFn: () => api.asset(id), enabled: !!id });
+export const useSeries = (id: string | undefined, p: { sensors?: string; max_points?: number } = {}) =>
+  useQuery({ queryKey: qk.series(id ?? "", p), queryFn: () => api.series(id!, p), enabled: !!id });
+export const useMaintenance = (id: string) => useQuery({ queryKey: qk.maintenance(id), queryFn: () => api.maintenance(id) });
+export const useDatasets = (assetId?: string) => useQuery({ queryKey: qk.datasets(assetId), queryFn: () => api.datasets(assetId) });
+export const useDataset = (id: string | null) =>
+  useQuery({ queryKey: qk.dataset(id ?? ""), queryFn: () => api.dataset(id!), enabled: !!id });
+export const useCases = (status?: string) => useQuery({ queryKey: qk.cases(status), queryFn: () => api.cases(status) });
+export const useCaseDetail = (id: string) => useQuery({ queryKey: qk.caseDetail(id), queryFn: () => api.caseDetail(id), enabled: !!id });
+export const useReports = () => useQuery({ queryKey: qk.reports, queryFn: api.reports });
+
+export function useUploadDataset(onProgress: (pct: number) => void) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (form: FormData) => api.uploadDataset(form, onProgress),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["datasets"] }),
+  });
+}
+
+export function useReloadSeed() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.reloadSeed, onSuccess: () => qc.invalidateQueries() });
+}

@@ -1,0 +1,42 @@
+"""Service boundaries scheduled for later phases. Each exposes only a status endpoint until implemented."""
+from fastapi import APIRouter
+
+from app.contracts.common import ModuleStatus
+
+MODULES: list[ModuleStatus] = [
+    ModuleStatus(module="assets", title="Asset registry", phase=1, status="implemented", description="Asset registry, sensor channels, maintenance history.",
+                 endpoints=["/api/assets", "/api/assets/{id}", "/api/assets/{id}/series", "/api/assets/{id}/maintenance"]),
+    ModuleStatus(module="ingestion", title="Ingestion", phase=1, status="partial", description="CSV upload, storage, versioning and basic quality checks. Schema mapping and streaming connectors in Phase 2.",
+                 endpoints=["/api/ingestion/datasets"]),
+    ModuleStatus(module="preprocessing", title="Preprocessing", phase=2, status="planned", description="Resampling, alignment, unit normalisation and gap handling with full transformation logs."),
+    ModuleStatus(module="anomaly", title="Anomaly detection", phase=3, status="partial", description="Phase 1 serves seeded interval labels only. Statistical and learned detectors arrive in Phase 3.",
+                 endpoints=["/api/anomaly/intervals"]),
+    ModuleStatus(module="log_extraction", title="Log extraction", phase=3, status="planned", description="Structured extraction of events from maintenance logs, alarm journals and operator notes."),
+    ModuleStatus(module="retrieval", title="Retrieval", phase=4, status="planned", description="Search across manuals, work orders and past cases to surface candidate evidence."),
+    ModuleStatus(module="evidence", title="Evidence mapping", phase=4, status="partial", description="Phase 1 serves seeded evidence with content hashes. Automated evidence-to-hypothesis mapping arrives in Phase 4.",
+                 endpoints=["/api/evidence", "/api/evidence/{id}"]),
+    ModuleStatus(module="knowledge_graph", title="Knowledge graph", phase=4, status="planned", description="Component, failure-mode and symptom graph linking assets to causal mechanisms."),
+    ModuleStatus(module="rca_scoring", title="RCA scoring", phase=5, status="planned", description="Evidence-weighted ranking of hypotheses with traceable score breakdowns."),
+    ModuleStatus(module="agents", title="AI review agents", phase=5, status="planned", description="Adversarial prosecutor / defender / judge review of each hypothesis."),
+    ModuleStatus(module="counterfactual", title="Counterfactual analysis", phase=6, status="planned", description="What-if interventions: would the trip still occur if a cause were removed?"),
+    ModuleStatus(module="stability", title="Stability testing", phase=6, status="planned", description="Perturb evidence and data windows to test whether the ranking holds."),
+    ModuleStatus(module="replay", title="Incident replay", phase=7, status="planned", description="Time-synchronised playback of sensors, events and reasoning steps."),
+    ModuleStatus(module="ledger", title="Evidence ledger", phase=7, status="planned", description="Append-only hash-chained record of every evidence and reasoning action."),
+    ModuleStatus(module="benchmark", title="Fault injection lab", phase=8, status="planned", description="Inject known faults into clean data and measure whether CIRCUIT finds them."),
+    ModuleStatus(module="reporting", title="Reporting", phase=8, status="partial", description="Report contract and listing exist; generation of auditable PDF reports arrives in Phase 8.",
+                 endpoints=["/api/reports"]),
+]
+
+PLANNED_ROUTERS: list[APIRouter] = []
+for _m in MODULES:
+    if _m.status != "planned":
+        continue
+    _r = APIRouter(prefix=f"/{_m.module.replace('_', '-')}", tags=[_m.title.lower()])
+
+    def _make(m: ModuleStatus):
+        async def status() -> ModuleStatus:
+            return m
+        return status
+
+    _r.add_api_route("/status", _make(_m), methods=["GET"], response_model=ModuleStatus, summary=f"{_m.title} status (Phase {_m.phase})")
+    PLANNED_ROUTERS.append(_r)

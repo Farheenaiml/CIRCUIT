@@ -1,0 +1,127 @@
+// Mirrors backend Pydantic contracts in backend/app/contracts. Keep in sync (see /api/openapi.json).
+export type DataOrigin = "synthetic_seed" | "uploaded" | "computed";
+export type AssetStatus = "operational" | "attention" | "critical" | "offline";
+export type CaseStatus = "draft" | "open" | "in_review" | "closed";
+export type Polarity = "supports" | "contradicts" | "neutral";
+export type EvidenceKind =
+  | "sensor_anomaly" | "maintenance_record" | "alarm_event" | "operator_log" | "inspection_finding" | "spec_reference";
+
+export interface Page<T> { items: T[]; total: number }
+
+export interface Provenance { source: string; generator: string; seed: number | null; generated_at: string; notes: string | null }
+
+export interface ApiErrorBody { error: { code: string; message: string; details: unknown; request_id: string } }
+
+export interface ModuleStatus {
+  module: string; title: string; phase: number; status: "implemented" | "partial" | "planned"; description: string; endpoints: string[];
+}
+
+export interface SensorChannel { key: string; name: string; unit: string; normal_min: number; normal_max: number }
+
+export interface Asset {
+  id: string; tag: string; name: string; asset_type: string; site: string; area: string; manufacturer: string; model: string;
+  serial_number: string; commissioned: string; rated_power_kw: number; status: AssetStatus; criticality: "A" | "B" | "C";
+  image_key: string; description: string; specs: Record<string, string>; sensors: SensorChannel[]; open_case_ids: string[];
+  synthetic: boolean; provenance: Provenance;
+}
+
+export interface AssetSeries {
+  asset_id: string; dataset_id: string; origin: DataOrigin; timestamps: string[]; downsample_step: number;
+  channels: { sensor_key: string; unit: string; values: (number | null)[] }[];
+}
+
+export interface MaintenanceEvent {
+  id: string; asset_id: string; performed_at: string; work_order: string;
+  event_type: "preventive" | "corrective" | "inspection" | "lubrication" | "replacement";
+  description: string; technician: string; parts: string[]; synthetic: boolean; provenance: Provenance;
+}
+
+export interface SensorDataset {
+  id: string; asset_id: string | null; name: string; origin: DataOrigin; current_version: number; created_at: string;
+  synthetic: boolean; provenance: Provenance;
+}
+
+export interface DatasetVersion {
+  id: string; dataset_id: string; version: number; original_filename: string; file_path: string; file_size_bytes: number;
+  sha256: string; row_count: number; columns: string[]; time_start: string | null; time_end: string | null; created_at: string;
+}
+
+export interface QualityCheck { name: string; status: "pass" | "warn" | "fail"; detail: string }
+
+export interface DataQualityReport {
+  id: string; dataset_version_id: string; computed: boolean; method: string; timestamp_column: string | null;
+  numeric_columns: string[]; missing_by_column: Record<string, number>; duplicate_timestamps: number;
+  median_interval_seconds: number | null; checks: QualityCheck[]; created_at: string;
+}
+
+export interface TransformationLog { id: string; dataset_version_id: string; step: string; params: Record<string, unknown>; created_at: string; phase: number }
+
+export interface DatasetDetail {
+  dataset: SensorDataset; versions: DatasetVersion[]; quality: DataQualityReport | null;
+  transformations: TransformationLog[]; preview_rows: Record<string, unknown>[];
+}
+
+export interface SourceReference {
+  source_type: "sensor_series" | "maintenance_event" | "alarm_log" | "operator_log" | "document" | "inspection";
+  source_id: string; locator: string | null; excerpt: string | null;
+}
+
+export interface EvidenceItem {
+  evidence_id: string; case_id: string; kind: EvidenceKind; title: string; summary: string; source: SourceReference;
+  observed_start: string | null; observed_end: string | null; recorded_at: string; hypothesis_ids: string[];
+  polarity: Polarity; contribution: number; contribution_basis: "seeded_prior" | "computed"; content_hash: string;
+  synthetic: boolean; provenance: Provenance;
+}
+
+export interface AnomalyInterval {
+  id: string; case_id: string | null; asset_id: string; sensor_key: string; start: string; end: string;
+  label: "normal" | "abnormal"; severity: "low" | "medium" | "high"; description: string;
+  method: "seeded_label" | "detector"; score: number | null; synthetic: boolean;
+}
+
+export interface TimelineEvent {
+  at: string; kind: "anomaly" | "maintenance" | "alarm" | "trip" | "case" | "inspection" | "operator"; label: string; ref_id: string | null;
+}
+
+export interface Hypothesis {
+  id: string; case_id: string; title: string; component: string; mechanism: string;
+  status: "candidate" | "supported" | "refuted" | "open"; prior_score: number; score_basis: "seeded_prior" | "computed";
+  supporting_evidence_ids: string[]; contradicting_evidence_ids: string[]; synthetic: boolean;
+}
+
+export interface InvestigationCase {
+  id: string; title: string; asset_id: string; status: CaseStatus; severity: "low" | "medium" | "high" | "critical";
+  opened_at: string; downtime_start: string | null; downtime_end: string | null; downtime_hours: number | null;
+  summary: string; owner: string; dataset_id: string | null; tags: string[]; timeline: TimelineEvent[];
+  synthetic: boolean; provenance: Provenance;
+}
+
+export interface CaseSummary {
+  id: string; title: string; asset_id: string; asset_name: string; status: CaseStatus; severity: string; opened_at: string;
+  downtime_hours: number | null; hypothesis_count: number; evidence_count: number; synthetic: boolean;
+}
+
+export interface CaseDetail {
+  case: InvestigationCase; asset: Asset; hypotheses: Hypothesis[]; evidence: EvidenceItem[];
+  anomalies: AnomalyInterval[]; maintenance: MaintenanceEvent[];
+}
+
+export interface InvestigationReport {
+  id: string; case_id: string; title: string; status: "draft" | "final"; format: "pdf" | "html" | "json";
+  file_path: string | null; sections: string[]; created_at: string;
+}
+
+export interface DashboardSummary {
+  total_assets: number; open_investigations: number; assets_needing_attention: number; total_evidence_items: number;
+  downtime_hours_open: number; status_counts: Record<AssetStatus, number>; latest_anomalies: AnomalyInterval[];
+  recent_investigations: CaseSummary[]; activity: (TimelineEvent & { case_id: string })[];
+  attention_assets: { id: string; tag: string; name: string; status: AssetStatus; image_key: string; criticality: string }[];
+  featured_case_id: string | null; data_origin: string; seed_version: string | null; generated_at: string;
+}
+
+export interface Health { status: string; database: string; version: string; time: string }
+
+export interface PublicConfig {
+  app_name: string; app_env: string; api_version: string; database_engine: string; database_name: string;
+  storage_backend: string; max_upload_mb: number; seed_version: string | null; seed: number | null;
+}

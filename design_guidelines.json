@@ -1,0 +1,120 @@
+{
+  "name": "CIRCUIT v2.0",
+  "description": "The Flight Recorder for Machine Downtime; Reliability engineers and plant operations leads on desktop 1440px",
+  "build_now": "Deliver the core investigation loop: Landing preview, Dashboard command center with telemetry indicators, Assets registry and detail, CSV sensor upload, and the Three-Panel Root Cause Investigation Workspace with anomaly timeline, hypotheses, and evidence drawer.",
+  "tokens": {
+    "colors": {
+      "primary": "#F5F5F4",
+      "on-primary": "#0B0B0C",
+      "primary-container": "#252528",
+      "on-primary-container": "#F5F5F4",
+      "background": "#0B0B0C",
+      "surface": "#141416",
+      "surface-container": "#1C1C1F",
+      "surface-elevated": "#252528",
+      "on-surface": "#F5F5F4",
+      "on-surface-variant": "#A1A1AA",
+      "muted": "#71717A",
+      "outline": "#303034",
+      "outline-variant": "#232326",
+      "error": "#C0504D",
+      "on-error": "#FFFFFF",
+      "error-container": "#2A1414",
+      "on-error-container": "#FCA5A5",
+      "success-container": "#13231B",
+      "on-success-container": "#6FA58A",
+      "warning-container": "#292112",
+      "on-warning-container": "#D4A24C",
+      "info-container": "#13202E",
+      "on-info-container": "#7CB3D8",
+      "chart-1": "#F5F5F4",
+      "chart-2": "#D4A24C",
+      "chart-3": "#6FA58A",
+      "chart-4": "#C0504D"
+    },
+    "typography": {
+      "headline-lg": {"fontFamily": "Inter, -apple-system, sans-serif", "fontSize": "24px", "fontWeight": 600, "lineHeight": 1.25},
+      "headline-md": {"fontFamily": "Inter, -apple-system, sans-serif", "fontSize": "18px", "fontWeight": 600, "lineHeight": 1.35},
+      "body-md": {"fontFamily": "Inter, -apple-system, sans-serif", "fontSize": "14px", "fontWeight": 400, "lineHeight": 1.5},
+      "label-lg": {"fontFamily": "Inter, -apple-system, sans-serif", "fontSize": "14px", "fontWeight": 500, "lineHeight": 1.4},
+      "label-md": {"fontFamily": "Inter, -apple-system, sans-serif", "fontSize": "12px", "fontWeight": 500, "lineHeight": 1.4},
+      "number-lg": {"fontFamily": "JetBrains Mono, monospace", "fontSize": "26px", "fontWeight": 600, "lineHeight": 1.2, "fontFeature": "tnum"},
+      "body-lg": {"fontFamily": "Inter, -apple-system, sans-serif", "fontSize": "16px", "fontWeight": 400, "lineHeight": 1.6},
+      "display-lg": {"fontFamily": "Inter, -apple-system, sans-serif", "fontSize": "40px", "fontWeight": 600, "lineHeight": 1.15},
+      "mono-code": {"fontFamily": "JetBrains Mono, monospace", "fontSize": "12px", "fontWeight": 500, "lineHeight": 1.4}
+    },
+    "rounded": {"sm": "4px", "md": "6px", "lg": "8px", "full": "9999px"},
+    "spacing": {"base": "4px", "sm": "8px", "md": "16px", "lg": "24px", "xl": "32px", "control": "36px", "row": "42px", "content-max": "1440px"},
+    "components": {
+      "button-primary": {"backgroundColor": "#F5F5F4", "textColor": "#0B0B0C", "rounded": "{rounded.md}", "height": "{spacing.control}"},
+      "button-secondary": {"backgroundColor": "#1C1C1F", "textColor": "#F5F5F4", "rounded": "{rounded.md}", "height": "{spacing.control}"},
+      "input": {"backgroundColor": "#141416", "textColor": "#F5F5F4", "rounded": "{rounded.md}", "height": "{spacing.control}"},
+      "nav-item-active": {"backgroundColor": "#252528", "textColor": "#F5F5F4", "rounded": "{rounded.md}"},
+      "table-header": {"backgroundColor": "#141416", "textColor": "#A1A1AA", "height": "38px"},
+      "table-row": {"backgroundColor": "#1C1C1F", "textColor": "#F5F5F4", "height": "{spacing.row}"},
+      "badge-status": {"backgroundColor": "{colors.surface-container}", "textColor": "{colors.on-surface-variant}", "rounded": "{rounded.full}"}
+    }
+  },
+  "guidelines": {
+    "overview": [
+      "Category: industrial reliability and machine telemetry; sub-category: root cause failure analysis workspace.",
+      "Users and usage: Reliability engineers and plant operations leaders working on 1440px desktop monitors to diagnose multimillion-dollar equipment downtime under high operational pressure.",
+      "What suits it: High information density, Palantir-inspired evidentiary correlation, Grafana telemetry precision, dark technical cockpit aesthetics, and fast keyboard shortcuts (Cmd+K).",
+      "Concept: The Industrial Flight Recorder. Black-box telemetry streams, synchronised anomaly stamps, and causal evidence chains. Brand moment: landing page hero with monochrome turbine photography and subtle oscillating sensor waveform.",
+      "User choices: Dark palette (#0B0B0C, #141416, #1C1C1F, #252528, #303034, text #F5F5F4, #A1A1AA, #71717A); amber #D4A24C, red #C0504D, green #6FA58A; Inter + JetBrains Mono; strictly no neon, bright blue gradients or generic glassmorphism.",
+      "This design is deliberate: its fonts, colours, flat surfaces, spacing and calm motion take precedence over generic visual defaults."
+    ],
+    "colors": [
+      "Monochrome industrial palette rooted in avionics black boxes: base background #0B0B0C, surfaces #141416 and cards #1C1C1F, hairline borders #303034.",
+      "The primary marks the main action and active state with stark clean off-white #F5F5F4 against dark surfaces; everything else remains restrained grey.",
+      "Statuses: Critical (#C0504D on #2A1414 container), Warning/Investigating (#D4A24C on #292112 container), Verified/Healthy (#6FA58A on #13231B container), In Review (#7CB3D8 on #13202E container). Each shows a 6px solid dot with monospace badge label."
+    ],
+    "typography": [
+      "Inter from Google Fonts at 400, 500 and 600 for UI text: chosen for crisp micro-legibility at 12px-14px across data-heavy telemetry tables. JetBrains Mono for sensor readings, timestamps, timestamps delta (T-04:22.180), and case IDs (INV-8841).",
+      "Labels 12px in on-surface-variant (#A1A1AA). All telemetry metrics, RPMs, pressures, bearing temperatures and failure durations in JetBrains Mono tabular figures, right-aligned in tables; case codes left-aligned."
+    ],
+    "layout": [
+      "Navigation: collapsible left rail sidebar (Dashboard, Assets, Upload, Investigations, Replay, Ledger, Benchmark, Reports, Settings) with Command Palette (Cmd+K) in top bar.",
+      "Content up to 1440px with 24px gutters; page header with title and breadcrumb left, export/filter/action buttons right; 4px spacing grid, 42px table rows, 16px card padding.",
+      "Breakpoints: desktop 1440px primary; tablet 1024px collapsible sidebar; phone 768px stacked evidence drawers with horizontal swipeable sensor graphs."
+    ],
+    "elevation_and_depth": [
+      "Flat: cards, tables and panels have a 1px #303034 border with 0px box shadow; popovers, command palette and modal drawers use 1px #303034 border and subtle #000000 30% shadow."
+    ],
+    "shapes": [
+      "6px to 8px sharp engineering radius on cards and buttons; 4px on badges and inputs; fully round for status pips."
+    ],
+    "components": [
+      "States: hover lifts surface to #252528, focus shows a 1px #F5F5F4 ring, disabled is opacity-40, and loading shows pulse skeletons.",
+      "Names: machine assets (e.g. 'Turbine Train 04 - High Pressure Stage') show in full; sensor channels, timestamps and fault codes stay on one line.",
+      "Three-Panel Investigation Workspace: Left panel (Asset metadata & case list, 280px), Center panel (Synchronised ECharts sensor waveform + anomaly scrub timeline + causal hypothesis tree, flex-1), Right panel (Evidence inspector drawer & telemetry dump, 340px).",
+      "Status pills fit their word on one line with small uppercase mono styling (e.g., CRITICAL, UNDER INVESTIGATION, VERIFIED).",
+      "Telemetry inputs: CSV drag-and-drop zone with schema auto-mapper (timestamp, sensor_id, value, unit).",
+      "Key numbers: JetBrains Mono row with label above value and status delta chip (e.g., +14.2% vibration delta).",
+      "Signature components: 1) Sensor Scrub Timeline with synchronized vertical cursor across 4 charts; 2) Causal Hypothesis Matrix with confidence percentages; 3) Flight Recorder Black-Box Event Log."
+    ],
+    "dos_and_donts": [
+      "Do: strictly follow dark matte palette #0B0B0C; use DEMO badges on synthetic data streams; use JetBrains Mono for numbers and codes; provide realistic turbine and compressor telemetry.",
+      "Don't: neon glow effects, bright saturated blue gradients, glassy backdrop blur, pastel tints, emoji icons, rounded pill cards."
+    ]
+  },
+  "screens": [
+    "In build order; screen 1 is what the main user sees after signing in.",
+    "1. `/` Landing Page: Reliability directors & prospects; answers 'What does CIRCUIT do and how does it diagnose machine downtime?'; Hero with monochrome plant photography ('https://images.unsplash.com/photo-1512813759302-a44af29da3c1?crop=entropy&cs=srgb&fm=jpg&q=85'), animated sensor waveform, capability preview, 3-step investigation workflow; main action 'Launch Investigation Workspace'.",
+    "2. `/dashboard` Command Center: Reliability lead; answers 'Which machines tripped, what downtime risk is active right now, and what cases are open?'; metric cards (Total Monitored Assets: 42, Open Investigations: 5, Active Downtime: 14h 20m, Fleet MTBF: 840h), asset status overview, recent anomaly alerts, sensor trend previews, quick launch actions; main action 'New Investigation'.",
+    "3. `/investigations/:id` Investigation Workspace: Forensic engineers; answers 'What exact sequence of micro-events caused Turbine 04 bearing seizure at 03:14:02 UTC?'; 3-panel cockpit with left asset case switch, center ECharts synchronous multi-channel waveform & anomaly timeline & hypothesis ranker, right evidence drawer; main action 'Validate Hypothesis'.",
+    "4. `/assets` Asset Fleet Registry: Plant manager; answers 'What is the operational health, vibration index and thermal margin of every machine?'; asset grid and dense table with real-time status pills, MTBF metrics, sensor count and open cases; main action 'Register Asset'.",
+    "5. `/assets/:id` Asset Telemetry Cockpit: Mechanical engineer; answers 'How has this specific compressor performed over the last 30 days and what sensors are attached?'; sensor topology, live readings, recent downtime log, linked historical investigations; main action 'Run Diagnostic'.",
+    "6. `/upload` Telemetry Blackbox Upload: Operations technician; answers 'Can I import flight recorder or SCADA CSV exports to reconstruct a trip event?'; dropzone, SCADA column mapping preview, parse validation, auto anomaly scan; main action 'Begin Telemetry Ingestion'.",
+    "7. `/investigations` Investigation Archive: Lead investigator; answers 'What past root cause investigations have been concluded or are currently active?'; filterable investigation registry with severity, root cause tags, downtime cost and MTTR; main action 'Start Root Cause Analysis'.",
+    "8. `/investigations/:id/counterfactual`, `/replay`, `/ledger`, `/benchmark`, `/reports`, `/settings` Advanced Suites: Engineering leads; answers 'How will advanced causal simulation and regulatory audits work?'; polished Phase 2 & Phase 3 preview cards with architectural specs and mock previews."
+  ],
+  "first_run": [
+    "Demo data: 42 industrial assets across 3 plants (Texas LNG Train, Rotterdam Ethylene Plant, Dahej Cracker Unit); 5 active investigations with simulated SCADA sensor logs (INV-8841: Turbine 04 Bearing Temperature Spike, INV-8839: Cryo-Pump 02 Cavitation Event, INV-8820: Boiler Feed Pump 01 Seal Degradation); realistic vibration (mm/s), bearing temp (°C), suction pressure (bar), shaft speed (RPM); format ISO 8601 with UTC offsets and ₹ / $ fleet impact values.",
+    "The sign-in / launch flow opens directly into the flight recorder command center with pre-populated demo telemetry feeds and explicit [DEMO TELEMETRY] labels."
+  ],
+  "customer_pages": [
+    "Interactive landing page at `/` demonstrating the flight recorder methodology for downtime forensics with interactive sensor scrub demo and customer case-study metric callouts.",
+    "Trust from checkable facts: ISO 27001 industrial SCADA protocol compatibility, OPC-UA / Modbus / MQTT telemetry ingestion formats, and sub-millisecond trip capture."
+  ]
+}

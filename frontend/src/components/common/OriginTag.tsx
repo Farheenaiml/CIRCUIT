@@ -6,6 +6,8 @@ const KIND = {
   prior: { label: "SEEDED PRIOR", cls: "border-line text-fg2", title: "Hand-set seeded value — not produced by a model" },
   computed: { label: "COMPUTED", cls: "border-ok/40 text-ok", title: "Calculated by CIRCUIT from stored data" },
   uploaded: { label: "UPLOADED", cls: "border-info/40 text-info", title: "Data uploaded by a user" },
+  synthetic_input: { label: "SYNTHETIC INPUT / COMPUTED ANALYSIS", cls: "border-amber/40 text-amber", title: "Computed by CIRCUIT from seeded synthetic data" },
+  seeded: { label: "SEEDED", cls: "border-line text-fg2", title: "Hand-curated seeded record or link, not inferred" },
 } as const;
 
 export type OriginKind = keyof typeof KIND;

@@ -35,6 +35,7 @@ class Col:
     META = "system_meta"
     RUNS = "detection_runs"
     RUN_SCORES = "detection_scores"
+    RCA = "rca_analyses"
 
 
 async def ensure_indexes() -> None:
@@ -54,3 +55,6 @@ async def ensure_indexes() -> None:
     await db[Col.RUNS].create_index("case_id")
     await db[Col.RUN_SCORES].create_index("run_id")
     await db[Col.ANOMALIES].create_index("run_id")
+    await db[Col.ANOMALIES].create_index("id")
+    await db[Col.RCA].create_index([("case_id", 1), ("created_at", -1)])
+    await db[Col.RCA].create_index("id", unique=True)

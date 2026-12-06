@@ -100,7 +100,7 @@ export interface DetectionRun {
   sensors_skipped: { sensor: string; reason: string }[];
   baselines: { sensor: string; median: number; mad: number; scale_used: number; scale_method: string }[];
   contributions: Record<string, number>; fault_interval_count: number; shutdown_interval_count: number;
-  flagged_points: number; lineage: LineageStep[]; warnings: string[]; computed: boolean; created_at: string;
+  flagged_points: number; lineage: LineageStep[]; warnings: string[]; computed: boolean; input_origin?: string | null; created_at: string;
 }
 
 export interface DetectionRunDetail {
@@ -154,6 +154,42 @@ export interface DashboardSummary {
 }
 
 export interface Health { status: string; database: string; version: string; time: string }
+
+export type RefType = "evidence" | "maintenance_event" | "anomaly_interval" | "detection_run" | "dataset_version";
+
+export interface Citation {
+  ref_type: RefType; ref_id: string; polarity: "supports" | "contradicts" | "related";
+  basis: "seeded_link" | "engineering_rule" | "retrieval" | "detector_flag" | "seeded_label" | "sensor_rule";
+  reason: string; source_id: string | null; locator: string | null; source_type: string | null; observed_at: string | null;
+  dataset_version_id: string | null; content_hash: string | null; kind: string | null; similarity: number | null;
+  temporal_weight: number | null; strength: number | null;
+}
+
+export interface ScoreBreakdown {
+  temporal: number; sensor: number; maintenance: number; rules: number; contradiction: number; base: number;
+  penalty_factor: number; final: number; maintenance_ref: string | null;
+}
+
+export interface RankedHypothesis {
+  hypothesis_id: string; rank: number; title: string; component: string; mechanism: string; failure_mode: string | null;
+  kind: "seeded_hypothesis" | "signature_finding"; prior_score: number | null; score: number;
+  confidence: "high" | "moderate" | "limited" | "insufficient"; breakdown: ScoreBreakdown;
+  supporting_evidence_ids: string[]; contradicting_evidence_ids: string[]; citations: Citation[];
+  rule_checks: { name: string; passed: boolean | null; detail: string }[]; why: string[];
+}
+
+export interface RcaAnalysis {
+  id: string; case_id: string | null; run_id: string | null; asset_id: string | null;
+  anomaly_source: "computed_detector" | "seeded_label"; dataset_id: string | null; dataset_version_id: string | null;
+  input_origin: string; input_label: string; status: "ranked" | "limited" | "insufficient"; reference_time: string | null;
+  reference_basis: string; hypotheses: RankedHypothesis[]; summary: string[]; warnings: string[];
+  sensor_roles: Record<string, string>; weights: Record<string, number>; parameters: Record<string, unknown>;
+  retrieval_method: string; input_fingerprint: string; computed: boolean; created_at: string;
+}
+
+export interface RcaRequest { case_id?: string; run_id?: string; use_seeded_labels?: boolean }
+
+export interface ResolvedRecord { ref_id: string; ref_type: RefType; content_hash: string | null; record: Record<string, unknown> }
 
 export interface PublicConfig {
   app_name: string; app_env: string; api_version: string; database_engine: string; database_name: string;

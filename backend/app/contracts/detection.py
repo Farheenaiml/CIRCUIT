@@ -72,6 +72,7 @@ class DetectionRun(BaseDocument):
     lineage: list[LineageStep] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     computed: bool = True
+    input_origin: Optional[str] = None
     created_at: datetime
 
 

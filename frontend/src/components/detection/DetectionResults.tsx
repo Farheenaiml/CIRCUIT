@@ -60,7 +60,7 @@ export function DetectionSummary({ d }: { d: DetectionRunDetail }) {
     <div data-testid="detection-summary">
       <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-muted">
         <span className="text-fg2">{r.id}</span><span>·</span><span>{DETECTOR_LABEL[r.detector]}</span><span>·</span>
-        <span>{r.dataset_version_id}</span><span>·</span><span>{fmtDateTime(r.created_at)}</span><OriginTag kind="computed" />
+        <span>{r.dataset_version_id}</span><span>·</span><span>{fmtDateTime(r.created_at)}</span><OriginTag kind={r.input_origin === "synthetic_seed" ? "synthetic_input" : "computed"} />
       </div>
       <motion.div variants={stagger(0.05)} initial="hidden" animate="show" className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (

@@ -1,7 +1,7 @@
 import type {
   ApiErrorBody, Asset, AssetSeries, CaseDetail, CaseSummary, DashboardSummary, DatasetDetail, EvidenceItem, Health,
   InvestigationReport, MaintenanceEvent, ModuleStatus, Page, PublicConfig, SensorDataset, AnomalyInterval,
-  DatasetSeries, DetectionRequest, DetectionRun, DetectionRunDetail,
+  DatasetSeries, DetectionRequest, DetectionRun, DetectionRunDetail, RcaAnalysis, RcaRequest, ResolvedRecord,
 } from "./types";
 
 const BACKEND = (import.meta.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
@@ -78,4 +78,8 @@ export const api = {
     request<DetectionRunDetail>("/anomaly/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   runs: (p: { dataset_id?: string; case_id?: string } = {}) => request<Page<DetectionRun>>(`/anomaly/runs${qs(p)}`),
   run: (id: string) => request<DetectionRunDetail>(`/anomaly/runs/${encodeURIComponent(id)}`),
+  runRca: (body: RcaRequest) =>
+    request<RcaAnalysis>("/rca/analyses", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  rcaAnalyses: (p: { case_id?: string; run_id?: string }) => request<Page<RcaAnalysis>>(`/rca/analyses${qs({ ...p, limit: 10 })}`),
+  record: (id: string) => request<ResolvedRecord>(`/rca/records/${encodeURIComponent(id)}`),
 };

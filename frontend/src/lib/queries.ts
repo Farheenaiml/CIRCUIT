@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
-import type { DetectionRequest } from "./types";
+import type { DetectionRequest, RcaRequest } from "./types";
 
 export const qk = {
   health: ["health"] as const,
@@ -39,6 +39,19 @@ export const useRuns = (p: { dataset_id?: string; case_id?: string }) =>
   useQuery({ queryKey: ["runs", p], queryFn: () => api.runs(p), enabled: !!(p.dataset_id || p.case_id) });
 export const useRun = (id: string | null | undefined) =>
   useQuery({ queryKey: ["run", id], queryFn: () => api.run(id!), enabled: !!id, staleTime: Infinity });
+
+export const useRcaAnalyses = (p: { case_id?: string; run_id?: string }) =>
+  useQuery({ queryKey: ["rca", p], queryFn: () => api.rcaAnalyses(p), enabled: !!(p.case_id || p.run_id) });
+export const useRecord = (id: string | null) =>
+  useQuery({ queryKey: ["record", id], queryFn: () => api.record(id!), enabled: !!id, staleTime: 60_000 });
+
+export function useRunRca() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RcaRequest) => api.runRca(body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["rca"] }),
+  });
+}
 
 export function useRunDetection() {
   const qc = useQueryClient();

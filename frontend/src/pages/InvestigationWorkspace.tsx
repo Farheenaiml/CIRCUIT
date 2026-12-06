@@ -8,6 +8,7 @@ import type { CaseDetail, DetectionRunDetail } from "@/lib/types";
 import { DetectionControls } from "@/components/detection/DetectionControls";
 import { RunHistory } from "@/components/detection/RunHistory";
 import { RunResult } from "./DatasetDetail";
+import { RcaPanel } from "@/components/rca/RcaPanel";
 import { useUI } from "@/store/ui";
 import { cn, fmtDateTime, fmtNum, imageSrc, CHART_SERIES_COLORS } from "@/lib/utils";
 import { stagger } from "@/lib/motion";
@@ -148,18 +149,18 @@ function Analysis({ d, run }: { d: CaseDetail; run?: DetectionRunDetail }) {
           <div className="rounded-md border border-line-soft bg-card p-4">
             <InvestigationTimeline variant="track" start={trackStart} end={trackEnd} lanes={lanes} anomalies={trackAnoms} events={d.case.timeline} />
           </div>
-        ) : <EmptyState title="No anomaly intervals labelled" description="Anomaly detection arrives in Phase 3." />}
+        ) : <EmptyState title="No anomaly intervals labelled" description="Run detection in the Detection tab to compute intervals." />}
       </section>
       <section>
         <div className="mb-3 flex items-center justify-between gap-2">
           <h3 className="text-[14px] font-medium text-fg">Candidate causes</h3>
-          <span className="text-[11.5px] text-muted">Scores are hand-set seeded priors. Evidence-weighted scoring arrives in Phase 5.</span>
+          <span className="text-[11.5px] text-muted">Seeded priors (hand-set). Computed evidence-based ranking is in the Root cause tab.</span>
         </div>
         {d.hypotheses.length ? (
           <motion.div variants={stagger(0.06)} initial="hidden" animate="show" className="grid gap-3 2xl:grid-cols-2" data-testid="hypothesis-list">
             {d.hypotheses.map((h, i) => <HypothesisCard key={h.id} hypothesis={h} rank={i + 1} selected={selected === h.id} onSelect={select} />)}
           </motion.div>
-        ) : <EmptyState title="No candidate causes yet" description="This case shell has no seeded hypotheses. Automated hypothesis generation arrives in Phase 5." />}
+        ) : <EmptyState title="No candidate causes yet" description="This case shell has no seeded hypotheses. CIRCUIT does not invent causes." />}
       </section>
     </div>
   );
@@ -195,6 +196,7 @@ function CenterPanel({ d }: { d: CaseDetail }) {
         className="mt-6"
         tabs={[
           { id: "analysis", label: "Analysis", content: <Analysis key={run?.run.id ?? "none"} d={d} run={run} /> },
+          { id: "rca", label: "Root cause", count: d.hypotheses.length, content: <RcaPanel d={d} hasRun={!!runs?.items.length} /> },
           { id: "detection", label: "Detection", count: runs?.total, content: c.dataset_id ? (
             <div className="space-y-6" data-testid="workspace-detection">
               <DetectionControls datasetId={c.dataset_id} caseId={c.id} onComplete={(r) => setRunId(r.run.id)} />
@@ -204,7 +206,7 @@ function CenterPanel({ d }: { d: CaseDetail }) {
           ) : <EmptyState title="No dataset linked to this case" description="Link a dataset to run detection." /> },
           { id: "map", label: "Evidence map", count: d.evidence.length, content: d.evidence.length ? (
             <div className="space-y-2">
-              <p className="text-[12px] text-muted">Links are seeded, not inferred. Green supports, red contradicts. Click an evidence node to inspect it.</p>
+              <p className="text-[12px] text-muted">Seeded links (curated, not inferred). Computed links are in Root cause → Connections. Green supports, red contradicts. Click an evidence node to inspect it.</p>
               <EvidenceGraph hypotheses={d.hypotheses} evidence={d.evidence} onInspect={inspect} />
             </div>
           ) : <EmptyState title="No evidence to map" /> },
@@ -287,8 +289,8 @@ export default function InvestigationWorkspace() {
   if (!wide) {
     return (
       <div data-testid="investigation-workspace" className="divide-y divide-line">
-        <CenterPanel d={d} />
-        <div className="max-h-[80vh]"><EvidencePanel d={d} /></div>
+        <CenterPanel key={d.case.id} d={d} />
+        <div className="max-h-[80vh]"><EvidencePanel key={d.case.id} d={d} /></div>
         <LeftPanel d={d} />
         {drawer}
       </div>
@@ -311,11 +313,11 @@ export default function InvestigationWorkspace() {
         </Panel>
         <Handle />
         <Panel defaultSize={56} minSize={40}>
-          <div className="h-full overflow-y-auto"><CenterPanel d={d} /></div>
+          <div className="h-full overflow-y-auto"><CenterPanel key={d.case.id} d={d} /></div>
         </Panel>
         <Handle />
         <Panel ref={rightRef} defaultSize={26} minSize={20} maxSize={36} collapsible collapsedSize={0} onCollapse={() => setRightCollapsed(true)} onExpand={() => setRightCollapsed(false)} className="bg-surface">
-          <EvidencePanel d={d} />
+          <EvidencePanel key={d.case.id} d={d} />
         </Panel>
       </PanelGroup>
       {drawer}

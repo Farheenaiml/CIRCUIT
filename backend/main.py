@@ -8,7 +8,7 @@ from app.core.config import settings
 from app.core.db import close_db, ensure_indexes
 from app.core.errors import register_error_handlers
 from app.seed.loader import load_seed
-from app.services import anomaly, assets, dashboard, evidence, ingestion, investigations, reporting, system
+from app.services import anomaly, assets, dashboard, evidence, ingestion, investigations, rca, reporting, system
 from app.services.planned import PLANNED_ROUTERS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -28,7 +28,7 @@ app = FastAPI(title="CIRCUIT API", version=settings.api_version, lifespan=lifesp
               docs_url="/api/docs", redoc_url="/api/redoc", openapi_url="/api/openapi.json")
 
 api = APIRouter(prefix="/api")
-for module in (system, dashboard, assets, ingestion, investigations, evidence, anomaly, reporting):
+for module in (system, dashboard, assets, ingestion, investigations, evidence, anomaly, rca, reporting):
     api.include_router(module.router)
 for r in PLANNED_ROUTERS:
     api.include_router(r)

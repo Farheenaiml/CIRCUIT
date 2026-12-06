@@ -115,7 +115,7 @@ async def create_run(req: DetectionRequest):
         trip_at=trip_at, trip_source=trip_source, sensors_analysed=res.analysed, sensors_skipped=res.skipped, baselines=res.baselines,
         contributions=res.contributions, fault_interval_count=sum(i.label == "abnormal" for i in intervals),
         shutdown_interval_count=sum(i.label == "shutdown" for i in intervals), flagged_points=res.flagged_points,
-        lineage=lineage, warnings=res.warnings, created_at=datetime.now(timezone.utc))
+        lineage=lineage, warnings=res.warnings, input_origin=ds.origin, created_at=datetime.now(timezone.utc))
     scores = {"run_id": run_id, "timestamps": [t.isoformat() for t in times],
               "score": [None if np.isnan(v) else round(float(v), 5) for v in res.score], "state": [str(s) for s in res.state]}
     await db[Col.RUN_SCORES].insert_one(dict(scores))
@@ -125,6 +125,13 @@ async def create_run(req: DetectionRequest):
     return DetectionRunDetail(run=run, intervals=intervals, scores=_downsample(scores, 1500))
 
 
+async def _with_origin(run: DetectionRun) -> DetectionRun:
+    if run.input_origin is None:
+        ds = await get_db()[Col.DATASETS].find_one({"id": run.dataset_id}, {"origin": 1})
+        run.input_origin = ds.get("origin") if ds else None
+    return run
+
+
 @router.get("/runs", response_model=Page[DetectionRun], summary="List detector runs")
 async def list_runs(dataset_id: Optional[str] = None, case_id: Optional[str] = None, limit: int = Query(20, le=200)):
     q: dict = {}
@@ -132,7 +139,7 @@ async def list_runs(dataset_id: Optional[str] = None, case_id: Optional[str] = N
         q["dataset_id"] = dataset_id
     if case_id:
         q["case_id"] = case_id
-    items = [DetectionRun.from_mongo(d) for d in await get_db()[Col.RUNS].find(q).sort("created_at", -1).to_list(limit)]
+    items = [await _with_origin(DetectionRun.from_mongo(d)) for d in await get_db()[Col.RUNS].find(q).sort("created_at", -1).to_list(limit)]
     return Page[DetectionRun](items=items, total=len(items))
 
 
@@ -142,6 +149,7 @@ async def get_run(run_id: str, max_points: int = Query(1500, ge=50, le=20000)):
     run = DetectionRun.from_mongo(await db[Col.RUNS].find_one({"id": run_id}))
     if not run:
         raise NotFound("run", run_id)
+    run = await _with_origin(run)
     intervals = [AnomalyInterval.from_mongo(d) for d in await db[Col.ANOMALIES].find({"run_id": run_id}).sort("start", 1).to_list(1000)]
     scores = await db[Col.RUN_SCORES].find_one({"run_id": run_id}) or {"timestamps": [], "score": [], "state": []}
     return DetectionRunDetail(run=run, intervals=intervals, scores=_downsample(scores, max_points))

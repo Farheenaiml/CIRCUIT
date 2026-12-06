@@ -112,6 +112,13 @@ Errors always return `{"error": {"code", "message", "details", "request_id"}}`.
 - Sensor contribution = each sensor's share of summed |robust z| inside flagged points. This is a statistic, not a causal attribution.
 
 
+## Phase 3 — evidence-based RCA
+
+- `POST /api/rca/analyses` `{case_id}` (latest detector run), `{case_id, use_seeded_labels:true}` or `{run_id}` (uploaded dataset → limited-confidence signature findings).
+- `GET /api/rca/analyses`, `/api/rca/analyses/{id}`, `/api/rca/method` (weights, rules), `/api/rca/retrieve?case_id=&q=`, `/api/rca/records/{ref_id}`.
+- Score: `final = (0.20·T + 0.30·S + 0.20·M + 0.30·R) × (1 − 0.6·C)`. Sensor flags are association, not causation.
+- Tests: `cd backend && python -m pytest tests/test_rca_phase3.py -q`.
+
 ## Data honesty
 
 - Seeded records carry `synthetic: true` and `provenance` (`generator`, `seed: 42`).

@@ -196,7 +196,7 @@ function CenterPanel({ d }: { d: CaseDetail }) {
         className="mt-6"
         tabs={[
           { id: "analysis", label: "Analysis", content: <Analysis key={run?.run.id ?? "none"} d={d} run={run} /> },
-          { id: "rca", label: "Root cause", count: d.hypotheses.length, content: <RcaPanel d={d} hasRun={!!runs?.items.length} /> },
+          { id: "rca", label: "Root cause", count: d.hypotheses.length, content: <RcaPanel caseId={d.case.id} hasRun={!!runs?.items.length} /> },
           { id: "detection", label: "Detection", count: runs?.total, content: c.dataset_id ? (
             <div className="space-y-6" data-testid="workspace-detection">
               <DetectionControls datasetId={c.dataset_id} caseId={c.id} onComplete={(r) => setRunId(r.run.id)} />

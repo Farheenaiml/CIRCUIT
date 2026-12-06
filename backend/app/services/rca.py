@@ -103,7 +103,8 @@ async def _build(req: RcaRequest) -> RcaAnalysis:
         label_basis, anomaly_source = "seeded_label", "seeded_label"
         warnings.append("Anomaly intervals are seeded labels (SYNTHETIC), not detector output. Run detection for computed intervals.")
 
-    frame, _ = await run_in_threadpool(load_version_frame, settings.storage_dir, version.file_path, 1)
+    smoothing = int(run.params.get("smoothing_window") or 1) if run else 1
+    frame, _ = await run_in_threadpool(load_version_frame, settings.storage_dir, version.file_path, smoothing)
     ivs = [(AnomalyInterval.from_mongo(d), record_hash(d)) for d in raw_iv]
     if baseline is None:
         normal = [iv for iv, _ in ivs if iv.label == "normal"]
@@ -150,7 +151,7 @@ async def _build(req: RcaRequest) -> RcaAnalysis:
         anomaly_source=anomaly_source, dataset_id=ds.id if ds else None, dataset_version_id=version.id, input_origin=origin,
         input_label=INPUT_LABEL.get(origin, "COMPUTED ANALYSIS"), status=status, reference_time=ref, reference_basis=ref_basis,
         hypotheses=ranked, summary=result["summary"], warnings=warnings, sensor_roles=result["roles"], weights=rca.WEIGHTS,
-        parameters={**rca.PARAMS, "penalty_weight": rca.PENALTY_WEIGHT, "contradiction_strength": rca.CONTRA_STRENGTH},
+        parameters={**rca.PARAMS, "smoothing_window": smoothing, "penalty_weight": rca.PENALTY_WEIGHT, "contradiction_strength": rca.CONTRA_STRENGTH},
         retrieval_method="tfidf(sklearn, unigram+bigram, sublinear tf) + time-window + asset/case scope", input_fingerprint=fp,
         created_at=datetime.now(timezone.utc))
 

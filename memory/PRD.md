@@ -24,6 +24,13 @@ Reliability engineers, plant operations leads, auditors reviewing an RCA.
 - UI: /datasets/:id page (Signals, Anomaly detection, Data quality, Lineage tabs); workspace Detection tab, seeded/computed interval toggle; charts in UTC.
 - Open P1 from test iteration 2: stale run when switching cases, detector-specific affected-sensor cutoff, zero-spread baseline sensors, flags shorter than 3 points, pandas 3 string dtype date detection, concurrent version uploads, synthetic flag on computed intervals.
 
+## Phase 3 implemented (2026-12-06)
+- RCA engine (backend/app/analytics/rca.py, services/rca.py, /api/rca/*): TF-IDF retrieval over case evidence + asset maintenance, time-window and asset/case scoping; deterministic ranking final = (0.20T + 0.30S + 0.20M + 0.30R) x (1 - 0.6C); 4 compressor failure-mode rule sets; citations carry source ID, timestamp, dataset version, content hash; /api/rca/records/{id} resolves every cited ID.
+- Seeded case ranks Lube viscosity > Bearing > Sensor drift > Inlet filter. Cases without hypotheses -> insufficient (no invented causes). Uploaded runs -> limited-confidence signature findings.
+- UI: workspace "Root cause" tab (cards, score breakdown, clickable citations, connections graph, why-this-order summary, SYNTHETIC INPUT / COMPUTED ANALYSIS label); dataset page "Root-cause findings" tab; case switching remounts panels (no stale run/RCA).
+- Tests: backend/tests/test_rca_phase3.py (8 pass), backend/tests/rca_api_check.py. Test iteration 3 fixes: dataset-page RCA, run smoothing reused, sensor citations point at the interval containing the peak shift.
+- Open from iteration 3: RCA routes unauthenticated (app has no auth), source toggle doesn't switch displayed analysis, temporal top-3 averaging, evidence-panel focus uses seeded links only, no RCA history picker, fresh seed has no run/RCA, summary omits evidence names, EV citations not resolved via API, window includes trip instant, run/version id lookups unindexed, computed intervals not marked synthetic; Phase 2 items (interpolation look-ahead, fixed 3.5 affected-sensor cutoff, 3-sample minimum, low-reading shutdown masking).
+
 ## Backlog
 - P1: case status transitions; error states for secondary queries; case search; anomaly→case links; dataset re-upload as new version; epoch timestamps in CSV; in-app reduce-motion for charts; UTC consistency in charts; Mongo indexes for dataset queries.
 - P2 (phases): Phase 2 preprocessing & schema mapping; Phase 3 detection & log extraction; Phase 4 retrieval, evidence mapping, knowledge graph; Phase 5 scoring & agents; Phase 6 counterfactual & stability; Phase 7 replay & ledger; Phase 8 benchmark & reports.

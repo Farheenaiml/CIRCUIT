@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Play, ShieldAlert } from "lucide-react";
-import type { CaseDetail, Citation, RcaAnalysis } from "@/lib/types";
+import type { Citation, RcaAnalysis } from "@/lib/types";
 import { useRcaAnalyses, useRunRca } from "@/lib/queries";
 import { useUI } from "@/store/ui";
 import { cn, fmtDateTime } from "@/lib/utils";
@@ -43,12 +43,13 @@ function Summary({ a }: { a: RcaAnalysis }) {
   );
 }
 
-function Controls({ caseId, hasRun }: { caseId: string; hasRun: boolean }) {
+function Controls({ caseId, runId, hasRun }: { caseId?: string; runId?: string; hasRun: boolean }) {
   const [src, setSrc] = useState<"run" | "seeded">(hasRun ? "run" : "seeded");
   const m = useRunRca();
+  const body = runId ? { run_id: runId } : { case_id: caseId, use_seeded_labels: src === "seeded" };
   return (
     <div className="flex flex-wrap items-center justify-between gap-3" data-testid="rca-controls">
-      <div className="flex rounded-md border border-line bg-surface p-1">
+      {runId ? <span className="text-[12px] text-muted">Findings for detector run <span className="num text-fg2">{runId}</span></span> : <div className="flex rounded-md border border-line bg-surface p-1">
         {(["run", "seeded"] as const).map((s) => (
           <button key={s} disabled={s === "run" && !hasRun} onClick={() => setSrc(s)} data-testid={`rca-source-${s}`}
             className={cn("relative rounded-[5px] px-2.5 py-1 text-[12px] transition-colors disabled:opacity-40", src === s ? "text-fg" : "text-muted hover:text-fg2")}>
@@ -56,8 +57,8 @@ function Controls({ caseId, hasRun }: { caseId: string; hasRun: boolean }) {
             <span className="relative">{s === "run" ? "Latest detector run" : "Seeded labels"}</span>
           </button>
         ))}
-      </div>
-      <Button variant="primary" size="sm" disabled={m.isPending} onClick={() => m.mutate({ case_id: caseId, use_seeded_labels: src === "seeded" })} data-testid="rca-run-button">
+      </div>}
+      <Button variant="primary" size="sm" disabled={m.isPending} onClick={() => m.mutate(body)} data-testid="rca-run-button">
         <Play />{m.isPending ? "Ranking…" : "Rank root causes"}
       </Button>
       {m.error && <div className="w-full"><ErrorState error={m.error} title="Ranking failed" /></div>}
@@ -65,8 +66,8 @@ function Controls({ caseId, hasRun }: { caseId: string; hasRun: boolean }) {
   );
 }
 
-export function RcaPanel({ d, hasRun }: { d: CaseDetail; hasRun: boolean }) {
-  const { data, isLoading, error, refetch } = useRcaAnalyses({ case_id: d.case.id });
+export function RcaPanel({ caseId, runId, hasRun }: { caseId?: string; runId?: string; hasRun: boolean }) {
+  const { data, isLoading, error, refetch } = useRcaAnalyses(runId ? { run_id: runId } : { case_id: caseId });
   const [view, setView] = useState<"cards" | "graph">("cards");
   const [record, setRecord] = useState<string | null>(null);
   const inspect = useUI((s) => s.inspectEvidence);
@@ -76,7 +77,7 @@ export function RcaPanel({ d, hasRun }: { d: CaseDetail; hasRun: boolean }) {
   const a = data?.items[0];
   return (
     <div className="space-y-6" data-testid="rca-panel">
-      <Controls caseId={d.case.id} hasRun={hasRun} />
+      <Controls caseId={caseId} runId={runId} hasRun={hasRun} />
       {isLoading ? <Skeleton className="h-72" /> : error ? <ErrorState error={error} title="Could not load RCA analyses" onRetry={() => refetch()} /> : !a ? (
         <EmptyState title="No ranking yet" description="Rank root causes to score each candidate against stored evidence, anomaly intervals and maintenance records." testId="rca-empty" />
       ) : (

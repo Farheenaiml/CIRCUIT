@@ -18,6 +18,7 @@ import { DetectionResults } from "@/components/detection/DetectionResults";
 import { RunHistory } from "@/components/detection/RunHistory";
 import { LineageList } from "@/components/detection/LineageList";
 import { QualityReport } from "./Upload";
+import { RcaPanel } from "@/components/rca/RcaPanel";
 
 function Signals({ id, version, runId, names }: { id: string; version?: number; runId: string | null; names: Record<string, string> }) {
   const { data: series, isLoading, error } = useDatasetSeries(id, version);
@@ -102,6 +103,7 @@ export default function DatasetDetail() {
               <div className="panel h-fit p-5"><h3 className="eyebrow mb-3">Run history</h3><RunHistory datasetId={id} selected={runId} onSelect={setRunId} /></div>
             </div>
           ) },
+          { id: "rca", label: "Root-cause findings", content: runId ? <RcaPanel key={runId} runId={runId} hasRun /> : <EmptyState title="Run anomaly detection first" description="Findings are computed from a detector run on this dataset." testId="dataset-rca-empty" /> },
           { id: "quality", label: "Data quality", content: data.versions.length && current === ds.current_version ? <QualityReport detail={data} /> : <EmptyState title="Quality report shown for the latest version" /> },
           { id: "lineage", label: "Preprocessing lineage", content: (
             <div className="panel max-w-3xl p-6">

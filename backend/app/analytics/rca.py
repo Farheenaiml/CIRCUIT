@@ -89,7 +89,7 @@ class SensorCtx:
     label_basis: str
     source: dict
 
-    def shift(self, sensor: str) -> Optional[tuple[float, Optional[pd.Timestamp]]]:
+    def shift(self, sensor: str) -> Optional[tuple[float, Optional[pd.Timestamp], pd.Timestamp]]:
         if self.window is None or sensor not in self.frame:
             return None
         b = self.frame.loc[self.baseline[0]:self.baseline[1], sensor].dropna()
@@ -106,7 +106,8 @@ class SensorCtx:
         hi, lo = float(roll.max()), float(roll.min())
         z = hi if abs(hi) >= abs(lo) else lo
         hits = roll[roll * (1 if z >= 0 else -1) >= PARAMS["shift_z"]]
-        return z, (hits.index[0] if len(hits) else None)
+        peak = roll.idxmax() if z >= 0 else roll.idxmin()
+        return z, (hits.index[0] if len(hits) else None), peak
 
 
 def temporal_weight(at: Optional[pd.Timestamp], ref: pd.Timestamp) -> float:
@@ -166,8 +167,10 @@ def _doc_citations(h: dict, mode: Optional[dict], docs: list[Doc], sims: np.ndar
     return cits, best_m
 
 
-def _sensor_ref(ctx: SensorCtx, sensor: str, ref: pd.Timestamp, pol: str, basis: str, reason: str) -> dict:
+def _sensor_ref(ctx: SensorCtx, sensor: str, ref: pd.Timestamp, pol: str, basis: str, reason: str, peak: Optional[pd.Timestamp] = None) -> dict:
     ids = ctx.flagged.get(sensor, [])
+    if peak is not None:
+        ids = sorted(ids, key=lambda i: not (ctx.interval_meta[i]["start"] <= peak <= ctx.interval_meta[i]["end"]))
     if ids:
         meta = ctx.interval_meta[ids[0]]
         return dict(ref_type="anomaly_interval", ref_id=ids[0], polarity=pol, basis=basis, reason=reason, source_id=ctx.source["ref_id"], locator=sensor,
@@ -205,10 +208,10 @@ def _sensor_checks(mode: dict, ctx: Optional[SensorCtx], roles: dict[str, str], 
             checks.append(dict(name=name, passed=True, detail=f"Moved {direction} (robust z {z:+.1f})"))
             if ctx.flagged.get(s):
                 consistent += 1
-                cits.append(_sensor_ref(ctx, s, ref, "supports", flag_basis, f"{s} flagged and moved {direction} (z {z:+.1f}) as this mode predicts. Association only, not proof of cause."))
+                cits.append(_sensor_ref(ctx, s, ref, "supports", flag_basis, f"{s} flagged and moved {direction} (z {z:+.1f}) as this mode predicts. Association only, not proof of cause.", sh[2]))
         else:
             checks.append(dict(name=name, passed=False, detail=f"Moved opposite to expectation (robust z {z:+.1f})"))
-            cits.append(_sensor_ref(ctx, s, ref, "contradicts", "sensor_rule", f"Mode predicts {s} {direction}, but it moved the other way (z {z:+.1f})."))
+            cits.append(_sensor_ref(ctx, s, ref, "contradicts", "sensor_rule", f"Mode predicts {s} {direction}, but it moved the other way (z {z:+.1f}).", sh[2]))
     for a, b in mode["leads"]:
         if a in roles and b in roles:
             oa, ob = (shifts[roles[a]] or (0, None))[1], (shifts[roles[b]] or (0, None))[1]
@@ -223,7 +226,7 @@ def _sensor_checks(mode: dict, ctx: Optional[SensorCtx], roles: dict[str, str], 
                 checks.append(dict(name=f"{s} uncorroborated", passed=None, detail="Not evaluable"))
             elif abs(sh[0]) >= PARAMS["shift_z"]:
                 checks.append(dict(name=f"{s} uncorroborated", passed=False, detail=f"{s} also shifted (z {sh[0]:+.1f}): the change is corroborated"))
-                cits.append(_sensor_ref(ctx, s, ref, "contradicts", "sensor_rule", f"{s} shifted too (z {sh[0]:+.1f}), so a single-transmitter fault is less likely."))
+                cits.append(_sensor_ref(ctx, s, ref, "contradicts", "sensor_rule", f"{s} shifted too (z {sh[0]:+.1f}), so a single-transmitter fault is less likely.", sh[2]))
             else:
                 checks.append(dict(name=f"{s} uncorroborated", passed=True, detail=f"No significant shift (z {sh[0]:+.1f})"))
     return cits, checks, consistent / len(mode["symptoms"])

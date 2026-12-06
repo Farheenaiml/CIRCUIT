@@ -183,3 +183,7 @@ test_plan:
 agent_communication:
     -agent: "main"
     -message: "Phase 5 complete. All 30 phase5_api_check.py checks pass; Phase3 (8) + Phase4 (26) regress clean. Test credentials: app has NO auth (all endpoints open). Seed case INV-2026-0142. If you tamper evidence directly in Mongo for ledger tests, RESTORE afterwards (POST /api/system/seed/reload) — use a fresh AsyncIOMotorClient per asyncio.run to avoid 'event loop closed'. Do NOT test Fault Injection Lab / Reports generation (out of scope, still placeholders)."
+
+agent_communication:
+    -agent: "main"
+    -message: "Post-test fixes (iteration 1 findings): (1) CRITICAL append-only ledger — _seal now ONLY appends evidence not yet in the chain and never deletes/rewrites; tampering + injecting new evidence stays MISMATCH (no laundering), removed evidence surfaces UNVERIFIABLE. Verified. (2) /api/replay/{id}/at now returns 422 on an invalid timestamp instead of 500. (3) Replay evidence panel no longer renders titles of not-yet-available (incl. post-trip) findings — only available evidence is listed, with an 'N later findings withheld' count. All suites re-pass: phase5 (30), phase4 (26), phase3 (8); ledger left VERIFIED. NOT fixed (minor, left for user): concurrent first GET /ledger could insert duplicate sequences (no unique index); stability panel briefly shows 0 rows during a re-run."

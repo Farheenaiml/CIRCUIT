@@ -1,0 +1,40 @@
+{
+  "summary": "Phase 5 tested on backend and frontend. Backend: new pytest suite with 14 tests, 12 passing. Main agent's phase5_api_check (30/30) and phase4_api_check (26/26) also pass. Two real bugs found: (1) the ledger tamper check can be bypassed, because adding or removing any evidence reseals the whole chain over the tampered content; (2) GET /api/replay/{id}/at with an invalid t returns 500. Working as specified: chain linking, tamper detect/restore, replay gating (13 time points from T-96h to T+192h: visibility only grows and post-trip evidence never shows early), stability determinism and validation, AI downgrade of claims that cite tampered evidence, CF linked_refs, and the live LLM skeptic review (claude-sonnet-5-5, about 8s). Frontend: Ledger, Replay, Counterfactual/Stability, workspace RCA and AI review tabs, and dataset version switching all work. Replay UI counts match backend /at (4/12 evidence, 7 events at 13 Jan 19:10). DB left with the chain VERIFIED and 12 ledger records.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/ledger/{case_id} and /verify (ledger._seal)", "issue": "The tamper check can be bypassed. _seal only checks whether the SET of evidence ids changed. If it did, it calls delete_many on all ledger records and reseals from the CURRENT evidence. Reproduced: tamper the EV-0142-001 summary, then insert one new evidence doc -> /verify returns VERIFIED instead of MISMATCH. Also, deleting an evidence doc triggers the same reseal, so the UNVERIFIABLE state can never be reached. The ledger is not append-only.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/replay/{case_id}/at?t=not-a-date", "issue": "Returns 500. pd.Timestamp(t) raises ValueError and nothing catches it. Should return 422/400."},
+      {"endpoint": "GET /api/ledger/{case_id}", "issue": "A GET request writes to the DB (it seals). Two concurrent first calls can each run delete_many + insert_many and may leave duplicate sequences, because there is no lock or unique index on (case_id, sequence)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Replay evidence panel", "issues": ["Evidence that is not yet available (including POST-TRIP teardown findings such as 'Scored NDE bearing pads at teardown') still shows its TITLE, dimmed, before its available_at. This is mild future-information leakage in a replay that claims later findings stay hidden. Consider masking the title until the item is available."]},
+      {"screen": "Counterfactual > Rank stability", "issues": ["Results disappear (0 rows) while a re-run is in progress (about 3s), so the panel flickers. Consider keeping the previous results dimmed while it runs."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_phase5_ledger_replay_stability.py", "/app/test_reports/pytest/pytest_phase5.xml"],
+  "action_items": [
+    "Make the ledger truly append-only. In _seal, never delete_many existing records. For new evidence ids, append records with sequence = last+1 and previous_hash = last record_hash. Evidence that was removed should keep its record and surface as UNVERIFIABLE. Tampered content must stay MISMATCH after the evidence set changes. Re-run test_tamper_not_laundered_by_adding_evidence.",
+    "Validate the 't' param in /api/replay/{id}/at: wrap pd.Timestamp in try/except and return 422 with a clear message.",
+    "Optional: add a unique index on ledger_records (case_id, sequence) and guard concurrent sealing.",
+    "Optional: hide the titles of not-yet-available replay evidence."
+  ],
+  "critical_code_review_comments": [
+    "ledger._seal: a reseal that deletes and re-inserts contradicts the 'append-only' claim shown in the UI and in LIMITATIONS. agents._tampered_ids calls _seal too, so it inherits the same bypass.",
+    "ledger._verify runs one find_one per entry (N+1 queries). Fine for 12 records; batch with $in for larger cases.",
+    "replay.future_only compares ISO strings (avail > trip). This works because both come from _iso(), but comparing Timestamps is safer.",
+    "stability: trials are capped at 2000 and run in a threadpool. OK."
+  ],
+  "updated_files": ["/app/backend/tests/test_phase5_ledger_replay_stability.py"],
+  "success_rate": {"backend": "86% (12/14 new tests; 30/30 phase5 and 26/26 phase4 reference checks pass)", "frontend": "100% of tested flows"},
+  "seed_data_creation": "Temporary TEST_versioned_ds dataset (DS-D73E3BCE, 2 versions plus RUN-D904665E) created to test version switching. Deleted by id from all collections and from storage. A temporary TEST evidence doc EV-0142-TEST was inserted and deleted. EV-0142-001 was tampered and restored by exact replace_one; seed reload was not needed. Side effects that remain: ledger sealed_at timestamp changed because of the reseal; a few agent_reviews docs from review tests (no delete endpoint); phase4_api_check created RCA-54D6B5ED/CF-AD36E513/reviews (main agent's script), and RCA-54D6B5ED is now the latest analysis shown in the UI.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run pytest with -n 0 for test_phase5_ledger_replay_stability.py: tamper fixtures mutate shared Mongo and the xdist loadscope workers would race. The evidence collection is 'evidence_items' and the ledger collection is 'ledger_records'. The ingestion API is under /api/ingestion/datasets and detection under /api/anomaly/runs. All seeded datasets have a single version, so version-switch testing needs an uploaded TEST_ dataset, which must be cleaned up manually (no delete endpoint).",
+  "rca of the issue": "Ledger bypass: ledger.py lines 75-77. `if existing and {ids} == {ids}: return` otherwise `delete_many` and reseal from live docs. Repro: modify evidence_items EV-0142-001.summary, insert any new evidence doc for INV-2026-0142, then GET /api/ledger/INV-2026-0142/verify -> VERIFIED. Mitigation: switch to append-only sealing for new ids only. Replay 500: replay.py line 111 pd.Timestamp(t) is called without validation."
+}

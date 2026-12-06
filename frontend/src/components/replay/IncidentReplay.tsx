@@ -17,17 +17,16 @@ function before(a: string | null, t: number): boolean {
   return a === null || new Date(a).getTime() <= t;
 }
 
-function EvidenceRow({ e, visible }: { e: ReplayEvidence; visible: boolean }) {
+function EvidenceRow({ e }: { e: ReplayEvidence }) {
   return (
-    <li className={cn("border-b border-line-soft py-2.5 last:border-0 transition-opacity", !visible && "opacity-30")} data-testid={`replay-evidence-${e.evidence_id}`}>
+    <li className="border-b border-line-soft py-2.5 last:border-0" data-testid={`replay-evidence-${e.evidence_id}`}>
       <div className="flex items-center gap-2">
         <span className="num text-[11px] text-fg2">{e.evidence_id}</span>
         <span className={cn("font-mono text-[9px] uppercase tracking-[0.08em]", POL[e.polarity])}>{e.polarity}</span>
         {e.future_only && <span className="rounded-sm border border-amber/40 px-1 font-mono text-[8.5px] text-amber">POST-TRIP</span>}
-        {!visible && <span className="font-mono text-[9px] text-muted">not yet available</span>}
       </div>
       <p className="mt-0.5 text-[12px] text-fg">{e.title}</p>
-      {visible && <p className="mt-0.5 text-[11.5px] leading-snug text-muted">{e.summary}</p>}
+      <p className="mt-0.5 text-[11.5px] leading-snug text-muted">{e.summary}</p>
       <p className="num mt-0.5 text-[9.5px] text-muted">available {fmtDateTime(e.available_at) || "from start"}</p>
     </li>
   );
@@ -120,10 +119,16 @@ function Player({ bundle }: { bundle: ReplayBundle }) {
           </section>
           <section className="panel p-4" data-testid="replay-evidence-panel">
             <h3 className="eyebrow mb-2">Evidence available <span className="num text-muted">({visibleEv.length}/{bundle.evidence.length})</span></h3>
-            <p className="mb-2 text-[11px] leading-snug text-muted">Only evidence knowable by {fmtDateTime(curIso)} is shown. Later findings stay hidden until their time.</p>
+            <p className="mb-2 text-[11px] leading-snug text-muted">Only evidence knowable by {fmtDateTime(curIso)} is shown. Later findings are withheld entirely until their time.</p>
             <ul className="max-h-[420px] overflow-y-auto pr-1">
-              {bundle.evidence.map((e) => <EvidenceRow key={e.evidence_id} e={e} visible={before(e.available_at, now)} />)}
+              {visibleEv.map((e) => <EvidenceRow key={e.evidence_id} e={e} />)}
+              {!visibleEv.length && <li className="py-3 text-[12px] text-muted">No evidence available yet at this time.</li>}
             </ul>
+            {bundle.evidence.length - visibleEv.length > 0 && (
+              <p className="mt-2 border-t border-line-soft pt-2 font-mono text-[10.5px] text-muted" data-testid="replay-hidden-count">
+                {bundle.evidence.length - visibleEv.length} later finding(s) withheld until available
+              </p>
+            )}
           </section>
         </div>
       </div>

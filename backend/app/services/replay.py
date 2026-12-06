@@ -14,6 +14,7 @@ from app.contracts.replay import (
     ReplayBundle, ReplayChannel, ReplayEvidence, ReplayEvent, ReplayInterval, ReplaySensors, ReplaySnapshot,
 )
 from app.core.db import Col, get_db
+from app.core.errors import AppError
 from app.services.investigations import get_case_or_404
 
 router = APIRouter(prefix="/replay", tags=["incident replay"])
@@ -108,7 +109,12 @@ async def get_replay(case_id: str):
 @router.get("/{case_id}/at", response_model=ReplaySnapshot, summary="Authoritative visibility snapshot at a replay time")
 async def replay_at(case_id: str, t: str = Query(..., description="ISO timestamp of the playhead")):
     bundle = await _bundle(case_id)
-    ts = pd.Timestamp(t)
+    try:
+        ts = pd.Timestamp(t)
+    except (ValueError, TypeError):
+        raise AppError(422, "invalid_timestamp", f"'{t}' is not a valid ISO timestamp")
+    if ts is pd.NaT or pd.isna(ts):
+        raise AppError(422, "invalid_timestamp", f"'{t}' is not a valid ISO timestamp")
     if ts.tzinfo is None:
         ts = ts.tz_localize("UTC")
 

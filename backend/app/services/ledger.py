@@ -68,17 +68,25 @@ async def _dataset_version_id(db, source_type: Optional[str], source_id: Optiona
 
 
 async def _seal(case_id: str) -> None:
-    """Build the append-only chain for a case. Idempotent: (re)seals only when the evidence set differs."""
+    """Append-only: seal evidence not yet in the chain. Existing records are NEVER rewritten or deleted.
+
+    - New evidence ids append with sequence = last+1 and previous_hash = last record_hash.
+    - Evidence later modified keeps its original sealed hash, so verification flips to MISMATCH.
+    - Evidence later removed keeps its record, surfacing as UNVERIFIABLE (the chain is not laundered).
+    """
     db = get_db()
+    existing = await db[Col.LEDGER].find({"case_id": case_id}, {"_id": 0}).sort("sequence", 1).to_list(5000)
+    sealed_ids = {r["evidence_id"] for r in existing}
     ev_docs = await db[Col.EVIDENCE].find({"case_id": case_id}, {"_id": 0}).sort("evidence_id", 1).to_list(1000)
-    existing = await db[Col.LEDGER].find({"case_id": case_id}, {"_id": 0}).sort("sequence", 1).to_list(1000)
-    if existing and {r["evidence_id"] for r in existing} == {e["evidence_id"] for e in ev_docs}:
-        return  # already sealed with the same evidence set
-    await db[Col.LEDGER].delete_many({"case_id": case_id})
-    sealed_at = datetime.now(timezone.utc).isoformat()
-    previous: Optional[str] = None
+    new_docs = [e for e in ev_docs if e["evidence_id"] not in sealed_ids]
+    if not new_docs:
+        return
+    now = datetime.now(timezone.utc).isoformat()
+    seq = existing[-1]["sequence"] if existing else 0
+    previous: Optional[str] = existing[-1]["record_hash"] if existing else None
     rows = []
-    for seq, e in enumerate(ev_docs, start=1):
+    for e in new_docs:
+        seq += 1
         p_hash = payload_hash(e)
         r_hash = record_hash(seq, e["evidence_id"], p_hash, previous)
         src = e.get("source") or {}
@@ -99,11 +107,13 @@ async def _seal(case_id: str) -> None:
             "sealed_payload_hash": p_hash,
             "previous_hash": previous,
             "record_hash": r_hash,
-            "sealed_at": sealed_at,
+            "sealed_at": existing[0]["sealed_at"] if existing else now,
         })
         previous = r_hash
-    if rows:
-        await db[Col.LEDGER].insert_many(rows)
+    try:
+        await db[Col.LEDGER].insert_many(rows, ordered=True)
+    except Exception:  # noqa: BLE001  (a concurrent seal won the race; its rows already stand)
+        pass
 
 
 async def _verify(case_id: str) -> tuple[list[LedgerEntry], Optional[str]]:

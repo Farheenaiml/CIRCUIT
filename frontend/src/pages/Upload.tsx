@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, FileSpreadsheet, UploadCloud, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, FileSpreadsheet, UploadCloud, X } from "lucide-react";
 import { useAssets, useDataset, useDatasets, useUploadDataset } from "@/lib/queries";
 import { ApiError } from "@/lib/api";
 import type { DatasetDetail } from "@/lib/types";
@@ -13,7 +14,7 @@ import { OriginTag, originKindFor } from "@/components/common/OriginTag";
 import { EmptyState } from "@/components/common/EmptyState";
 import { LoadingSkeleton, Skeleton } from "@/components/common/LoadingSkeleton";
 
-function QualityReport({ detail }: { detail: DatasetDetail }) {
+export function QualityReport({ detail }: { detail: DatasetDetail }) {
   const v = detail.versions[detail.versions.length - 1];
   const q = detail.quality;
   const cols = Object.keys(detail.preview_rows[0] ?? {});
@@ -68,15 +69,20 @@ function UploadForm({ onDone }: { onDone: (d: DatasetDetail) => void }) {
   const [drag, setDrag] = useState(false);
   const [progress, setProgress] = useState(0);
   const { data: assets } = useAssets();
+  const { data: allDatasets } = useDatasets();
+  const [params] = useSearchParams();
+  const [versionOf, setVersionOf] = useState(params.get("dataset") ?? "");
+  const uploaded = allDatasets?.items.filter((d) => d.origin === "uploaded") ?? [];
   const upload = useUploadDataset(setProgress);
 
-  const pick = (f: File | undefined) => { if (f) { setFile(f); setName((n) => n || f.name.replace(/\.csv$/i, "")); upload.reset(); } };
+  const pick = (f: File | undefined) => { if (f) { setFile(f); setName((n) => n || f.name.replace(/\.csv$/i, "")); upload.reset(); } if (inputRef.current) inputRef.current.value = ""; };
   const submit = () => {
     if (!file) return;
     const form = new FormData();
     form.append("file", file);
     form.append("name", name || file.name);
     if (assetId) form.append("asset_id", assetId);
+    if (versionOf) form.append("dataset_id", versionOf);
     setProgress(0);
     upload.mutate(form, { onSuccess: (d) => { onDone(d); setFile(null); setName(""); } });
   };
@@ -128,6 +134,16 @@ function UploadForm({ onDone }: { onDone: (d: DatasetDetail) => void }) {
           </select>
         </label>
       </div>
+      {uploaded.length > 0 && (
+        <label className="mt-4 block">
+          <span className="mb-1.5 block text-[12.5px] text-fg2">Store as</span>
+          <select value={versionOf} onChange={(e) => setVersionOf(e.target.value)} data-testid="upload-version-of-select"
+            className="h-9 w-full rounded-md border border-line bg-surface px-2.5 text-[13px] text-fg outline-none focus:border-fg2/60">
+            <option value="">A new dataset</option>
+            {uploaded.map((d) => <option key={d.id} value={d.id}>New version of {d.id} — {d.name} (now v{d.current_version})</option>)}
+          </select>
+        </label>
+      )}
       {upload.isPending && (
         <div className="mt-5" data-testid="upload-progress">
           <div className="h-1 overflow-hidden rounded-full bg-elevated">
@@ -151,6 +167,7 @@ export default function Upload() {
   const [justUploaded, setJustUploaded] = useState<DatasetDetail | null>(null);
   const { data: list, isLoading } = useDatasets();
   const { data: detail, isFetching } = useDataset(justUploaded ? null : selected);
+  const navigate = useNavigate();
   const shown = justUploaded ?? detail;
 
   return (
@@ -162,7 +179,7 @@ export default function Upload() {
       />
       <div className="grid gap-6 xl:grid-cols-[1.1fr_1fr]">
         <div className="space-y-6">
-          <UploadForm onDone={(d) => { setJustUploaded(d); setSelected(d.dataset.id); }} />
+          <UploadForm onDone={(d) => navigate(`/datasets/${d.dataset.id}`)} />
           <section className="panel p-6" data-testid="dataset-list">
             <h2 className="mb-4 text-[15px] font-medium text-fg">Registered datasets</h2>
             {isLoading ? <LoadingSkeleton variant="table" /> : !list?.items.length ? <EmptyState title="No datasets yet" /> : (
@@ -190,6 +207,11 @@ export default function Upload() {
           <div className="mb-5 flex items-center justify-between gap-3">
             <h2 className="text-[15px] font-medium text-fg">Quality report</h2>
             {justUploaded && <span className="flex items-center gap-1.5 text-[12px] text-ok" data-testid="upload-success"><CheckCircle2 className="h-3.5 w-3.5" /> Stored as {justUploaded.dataset.id}</span>}
+            {shown && (
+              <Link to={`/datasets/${shown.dataset.id}`} data-testid="open-dataset-analysis" className="group flex items-center gap-1.5 text-[12.5px] text-fg hover:text-white">
+                Open analysis <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            )}
           </div>
           {isFetching && !shown ? <Skeleton className="h-80" /> : shown ? <QualityReport detail={shown} /> : (
             <EmptyState title="Select or upload a dataset" description="The profile for the selected dataset version appears here." />

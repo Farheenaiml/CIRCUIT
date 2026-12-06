@@ -11,9 +11,10 @@ export interface ChartChannel {
   values: (number | null)[];
   color?: string;
   band?: [number, number];
+  threshold?: number;
 }
 
-export interface ChartInterval { start: string; end: string; label: "normal" | "abnormal" }
+export interface ChartInterval { start: string; end: string; label: "normal" | "abnormal" | "shutdown" }
 export interface ChartMarker { at: string; label: string; tone?: "crit" | "amber" | "muted" }
 
 interface SensorChartProps {
@@ -33,6 +34,7 @@ const TONE = { crit: COLORS.crit, amber: COLORS.amber, muted: COLORS.muted };
 function buildOption(p: SensorChartProps, reduced: boolean) {
   const units = Array.from(new Set(p.channels.map((c) => c.unit))).slice(0, 2);
   return {
+    useUTC: true,
     animation: !reduced,
     animationDuration: 1100,
     animationEasing: "cubicOut",
@@ -77,7 +79,7 @@ function buildOption(p: SensorChartProps, reduced: boolean) {
       markArea: i === 0 && p.intervals?.length ? {
         silent: true,
         data: p.intervals.map((iv) => [
-          { xAxis: iv.start, itemStyle: { color: iv.label === "abnormal" ? "rgba(192,80,77,0.10)" : "rgba(111,165,138,0.06)" } },
+          { xAxis: iv.start, itemStyle: { color: iv.label === "abnormal" ? "rgba(192,80,77,0.12)" : iv.label === "shutdown" ? "rgba(113,113,122,0.14)" : "rgba(111,165,138,0.06)" } },
           { xAxis: iv.end },
         ]),
       } : undefined,
@@ -88,6 +90,7 @@ function buildOption(p: SensorChartProps, reduced: boolean) {
         label: { color: COLORS.muted, fontFamily: MONO, fontSize: 9.5 },
         data: [
           ...(c.band ? c.band.map((y) => ({ yAxis: y, lineStyle: { color: "#3a3a3f", type: "dashed", width: 1 }, label: { show: false } })) : []),
+          ...(c.threshold !== undefined ? [{ yAxis: c.threshold, lineStyle: { color: COLORS.crit, type: "dashed", width: 1 }, label: { formatter: "THRESHOLD", position: "insideEndTop", color: COLORS.crit } }] : []),
           ...(i === 0 ? (p.markers ?? []).map((m) => ({
             xAxis: m.at,
             lineStyle: { color: TONE[m.tone ?? "muted"], type: "solid", width: 1 },

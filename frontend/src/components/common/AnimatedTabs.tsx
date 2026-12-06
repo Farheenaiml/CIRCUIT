@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 export interface TabDef { id: string; label: ReactNode; content?: ReactNode; count?: number }
@@ -40,18 +40,15 @@ export function AnimatedTabs({ tabs, initial, layoutId = "tabs", className, onCh
   return (
     <div className={className}>
       <TabBar tabs={tabs} value={value} layoutId={layoutId} onChange={(id) => { setValue(id); onChange?.(id); }} />
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={value}
-          role="tabpanel"
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0, transition: { duration: 0.25 } }}
-          exit={{ opacity: 0, transition: { duration: 0.12 } }}
-          className="pt-5"
-        >
-          {current?.content}
-        </motion.div>
-      </AnimatePresence>
+      <motion.div
+        key={value}
+        role="tabpanel"
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0, transition: { duration: 0.25 } }}
+        className="pt-5"
+      >
+        {current?.content}
+      </motion.div>
     </div>
   );
 }

@@ -3,8 +3,11 @@ import { Link, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Panel, PanelGroup, PanelResizeHandle, type ImperativePanelHandle } from "react-resizable-panels";
 import { PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
-import { useCaseDetail, useCases, useSeries } from "@/lib/queries";
-import type { CaseDetail } from "@/lib/types";
+import { useCaseDetail, useCases, useRun, useRuns, useSeries } from "@/lib/queries";
+import type { CaseDetail, DetectionRunDetail } from "@/lib/types";
+import { DetectionControls } from "@/components/detection/DetectionControls";
+import { RunHistory } from "@/components/detection/RunHistory";
+import { RunResult } from "./DatasetDetail";
 import { useUI } from "@/store/ui";
 import { cn, fmtDateTime, fmtNum, imageSrc, CHART_SERIES_COLORS } from "@/lib/utils";
 import { stagger } from "@/lib/motion";
@@ -74,7 +77,7 @@ function LeftPanel({ d }: { d: CaseDetail }) {
   );
 }
 
-function Signals({ d }: { d: CaseDetail }) {
+function Signals({ d, computed }: { d: CaseDetail; computed?: DetectionRunDetail }) {
   const { data: series, isLoading } = useSeries(d.asset.id, { max_points: 450 });
   if (isLoading) return <Skeleton className="h-96" />;
   if (!series) return <EmptyState title="No telemetry for this asset" />;
@@ -96,7 +99,9 @@ function Signals({ d }: { d: CaseDetail }) {
               group={`case-${d.case.id}`}
               timestamps={series.timestamps}
               channels={[{ key: s.key, name: s.name, unit: s.unit, values: ch.values, band: [s.normal_min, s.normal_max], color: CHART_SERIES_COLORS[i % 4] }]}
-              intervals={d.anomalies.filter((a) => a.sensor_key === s.key && a.label === "abnormal")}
+              intervals={computed
+                ? computed.intervals.filter((a) => a.label === "shutdown" || a.affected_sensors?.includes(s.key))
+                : d.anomalies.filter((a) => a.sensor_key === s.key && a.label === "abnormal")}
               markers={markers}
             />
           </div>
@@ -106,21 +111,42 @@ function Signals({ d }: { d: CaseDetail }) {
   );
 }
 
-function Analysis({ d }: { d: CaseDetail }) {
+function Analysis({ d, run }: { d: CaseDetail; run?: DetectionRunDetail }) {
+  const [source, setSource] = useState<"seeded" | "computed">(run ? "computed" : "seeded");
+  const computed = source === "computed" ? run : undefined;
   const selected = useUI((s) => s.selectedHypothesisId);
   const select = useUI((s) => s.selectHypothesis);
   const ts = d.case.timeline.map((e) => e.at).concat(d.anomalies.flatMap((a) => [a.start, a.end])).sort();
-  const lanes = d.asset.sensors.filter((s) => d.anomalies.some((a) => a.sensor_key === s.key)).map((s) => ({ key: s.key, name: s.name }));
+  const lanes = computed
+    ? [{ key: "__fault", name: "Fault candidates" }, { key: "__shutdown", name: "Shutdown (not fault)" }]
+    : d.asset.sensors.filter((s) => d.anomalies.some((a) => a.sensor_key === s.key)).map((s) => ({ key: s.key, name: s.name }));
+  const trackAnoms = computed
+    ? computed.intervals.map((a) => ({ ...a, sensor_key: a.label === "shutdown" ? "__shutdown" : "__fault" }))
+    : d.anomalies;
   const trackStart = d.anomalies.length ? d.anomalies.map((a) => a.start).sort()[0] : ts[0];
   const trackEnd = ts[ts.length - 1];
   return (
     <div className="space-y-8">
-      <Signals d={d} />
+      <div className="flex flex-wrap items-center justify-between gap-3" data-testid="interval-source-toggle">
+        <span className="text-[12px] text-muted">
+          {computed ? <>Computed intervals from <span className="num text-fg2">{computed.run.id}</span> · red = pre-trip fault candidate, grey = post-trip shutdown (not a fault) · UTC</> : "Seeded interval labels (SYNTHETIC) · UTC"}
+        </span>
+        <div className="flex rounded-md border border-line bg-surface p-1">
+          {(["seeded", "computed"] as const).map((s) => (
+            <button key={s} disabled={s === "computed" && !run} onClick={() => setSource(s)} data-testid={`interval-source-${s}`}
+              className={cn("relative rounded-[5px] px-2.5 py-1 text-[12px] transition-colors disabled:opacity-40", source === s ? "text-fg" : "text-muted hover:text-fg2")}>
+              {source === s && <motion.span layoutId="interval-source" className="absolute inset-0 rounded-[5px] bg-elevated" />}
+              <span className="relative">{s === "seeded" ? "Seeded labels" : "Computed"}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <Signals d={d} computed={computed} />
       <section>
-        <div className="mb-3 flex items-center justify-between"><h3 className="text-[14px] font-medium text-fg">Anomaly timeline</h3><span className="font-mono text-[10px] text-muted">SEEDED INTERVAL LABELS · DETECTOR IN PHASE 3</span></div>
+        <div className="mb-3 flex items-center justify-between"><h3 className="text-[14px] font-medium text-fg">Anomaly timeline</h3><span className="font-mono text-[10px] text-muted">{computed ? "COMPUTED · " + computed.run.detector.toUpperCase() : "SEEDED INTERVAL LABELS"}</span></div>
         {lanes.length && trackStart && trackEnd ? (
           <div className="rounded-md border border-line-soft bg-card p-4">
-            <InvestigationTimeline variant="track" start={trackStart} end={trackEnd} lanes={lanes} anomalies={d.anomalies} events={d.case.timeline} />
+            <InvestigationTimeline variant="track" start={trackStart} end={trackEnd} lanes={lanes} anomalies={trackAnoms} events={d.case.timeline} />
           </div>
         ) : <EmptyState title="No anomaly intervals labelled" description="Anomaly detection arrives in Phase 3." />}
       </section>
@@ -142,6 +168,12 @@ function Analysis({ d }: { d: CaseDetail }) {
 function CenterPanel({ d }: { d: CaseDetail }) {
   const inspect = useUI((s) => s.inspectEvidence);
   const c = d.case;
+  const [runId, setRunId] = useState<string | null>(null);
+  const { data: runs } = useRuns({ case_id: c.id });
+  const effective = runId ?? runs?.items[0]?.id ?? null;
+  const { data: run } = useRun(effective);
+  const names = Object.fromEntries(d.asset.sensors.map((s) => [s.key, s.name]));
+  const units = Object.fromEntries(d.asset.sensors.map((s) => [s.key, s.unit]));
   return (
     <div className="p-6" data-testid="workspace-center-panel">
       <div className="flex flex-wrap items-center gap-2">
@@ -162,7 +194,14 @@ function CenterPanel({ d }: { d: CaseDetail }) {
         layoutId="workspace-tabs"
         className="mt-6"
         tabs={[
-          { id: "analysis", label: "Analysis", content: <Analysis d={d} /> },
+          { id: "analysis", label: "Analysis", content: <Analysis key={run?.run.id ?? "none"} d={d} run={run} /> },
+          { id: "detection", label: "Detection", count: runs?.total, content: c.dataset_id ? (
+            <div className="space-y-6" data-testid="workspace-detection">
+              <DetectionControls datasetId={c.dataset_id} caseId={c.id} onComplete={(r) => setRunId(r.run.id)} />
+              <RunResult runId={effective} names={names} units={units} />
+              <div className="panel p-5"><h3 className="eyebrow mb-3">Runs for this case</h3><RunHistory caseId={c.id} selected={effective} onSelect={setRunId} /></div>
+            </div>
+          ) : <EmptyState title="No dataset linked to this case" description="Link a dataset to run detection." /> },
           { id: "map", label: "Evidence map", count: d.evidence.length, content: d.evidence.length ? (
             <div className="space-y-2">
               <p className="text-[12px] text-muted">Links are seeded, not inferred. Green supports, red contradicts. Click an evidence node to inspect it.</p>

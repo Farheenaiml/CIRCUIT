@@ -8,7 +8,7 @@ import { OriginTag } from "@/components/common/OriginTag";
 
 const LABELS: Record<string, string> = {
   dashboard: "Dashboard", assets: "Assets", upload: "Ingestion", investigations: "Investigations", benchmark: "Fault Injection Lab",
-  reports: "Reports", settings: "Settings", counterfactual: "Counterfactual", replay: "Replay", ledger: "Ledger",
+  reports: "Reports", settings: "Settings", counterfactual: "Counterfactual", replay: "Replay", ledger: "Ledger", datasets: "Datasets",
 };
 
 function Breadcrumbs() {

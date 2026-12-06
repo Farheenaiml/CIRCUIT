@@ -33,6 +33,8 @@ class Col:
     CASES = "investigation_cases"
     REPORTS = "investigation_reports"
     META = "system_meta"
+    RUNS = "detection_runs"
+    RUN_SCORES = "detection_scores"
 
 
 async def ensure_indexes() -> None:
@@ -45,3 +47,10 @@ async def ensure_indexes() -> None:
     await db[Col.SERIES].create_index([("asset_id", 1), ("dataset_id", 1), ("sensor_key", 1)])
     await db[Col.DATASETS].create_index("id", unique=True)
     await db[Col.VERSIONS].create_index("dataset_id")
+    await db[Col.DATASETS].create_index([("asset_id", 1), ("created_at", -1)])
+    await db[Col.QUALITY].create_index("dataset_version_id")
+    await db[Col.TRANSFORMS].create_index("dataset_version_id")
+    await db[Col.RUNS].create_index([("dataset_id", 1), ("created_at", -1)])
+    await db[Col.RUNS].create_index("case_id")
+    await db[Col.RUN_SCORES].create_index("run_id")
+    await db[Col.ANOMALIES].create_index("run_id")

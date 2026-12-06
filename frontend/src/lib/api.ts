@@ -1,6 +1,7 @@
 import type {
   ApiErrorBody, Asset, AssetSeries, CaseDetail, CaseSummary, DashboardSummary, DatasetDetail, EvidenceItem, Health,
   InvestigationReport, MaintenanceEvent, ModuleStatus, Page, PublicConfig, SensorDataset, AnomalyInterval,
+  DatasetSeries, DetectionRequest, DetectionRun, DetectionRunDetail,
 } from "./types";
 
 const BACKEND = (import.meta.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
@@ -71,4 +72,10 @@ export const api = {
   intervals: (p: { case_id?: string; asset_id?: string; label?: string } = {}) =>
     request<Page<AnomalyInterval>>(`/anomaly/intervals${qs(p)}`),
   reports: () => request<Page<InvestigationReport>>("/reports"),
+  datasetSeries: (id: string, version?: number) =>
+    request<DatasetSeries>(`/ingestion/datasets/${encodeURIComponent(id)}/series${qs({ version })}`),
+  runDetection: (body: DetectionRequest) =>
+    request<DetectionRunDetail>("/anomaly/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  runs: (p: { dataset_id?: string; case_id?: string } = {}) => request<Page<DetectionRun>>(`/anomaly/runs${qs(p)}`),
+  run: (id: string) => request<DetectionRunDetail>(`/anomaly/runs/${encodeURIComponent(id)}`),
 };

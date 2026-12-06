@@ -53,7 +53,7 @@ async def summary():
     cases = [InvestigationCase.from_mongo(c) for c in await db[Col.CASES].find({}).to_list(500)]
     open_cases = [c for c in cases if c.status in ("open", "in_review")]
     activity = sorted((ActivityItem(**e.model_dump(), case_id=c.id) for c in cases for e in c.timeline), key=lambda x: x.at, reverse=True)
-    anomalies = [AnomalyInterval.from_mongo(d) for d in await db[Col.ANOMALIES].find({"label": "abnormal"}).sort("start", -1).to_list(6)]
+    anomalies = [AnomalyInterval.from_mongo(d) for d in await db[Col.ANOMALIES].find({"label": "abnormal", "method": "seeded_label"}).sort("start", -1).to_list(6)]
     meta = await db[Col.META].find_one({"key": "seed"})
     attention = [AssetThumb(**{k: a[k] for k in AssetThumb.model_fields}) for a in assets if a["status"] in ("attention", "critical")]
     featured = next((c.id for c in sorted(open_cases, key=lambda c: c.opened_at, reverse=True) if c.severity == "critical"), None)

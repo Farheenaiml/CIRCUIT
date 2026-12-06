@@ -1,5 +1,5 @@
 import { MotionConfig } from "framer-motion";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { useUI } from "@/store/ui";
 import Landing from "@/pages/Landing";
@@ -7,6 +7,7 @@ import Dashboard from "@/pages/Dashboard";
 import Assets from "@/pages/Assets";
 import AssetDetail from "@/pages/AssetDetail";
 import Upload from "@/pages/Upload";
+import DatasetDetail from "@/pages/DatasetDetail";
 import Investigations from "@/pages/Investigations";
 import InvestigationWorkspace from "@/pages/InvestigationWorkspace";
 import { CounterfactualPage, LedgerPage, ReplayPage } from "@/pages/CaseModules";
@@ -26,6 +27,8 @@ export default function App() {
           <Route path="/assets" element={<Assets />} />
           <Route path="/assets/:id" element={<AssetDetail />} />
           <Route path="/upload" element={<Upload />} />
+          <Route path="/datasets" element={<Navigate to="/upload" replace />} />
+          <Route path="/datasets/:id" element={<DatasetDetail />} />
           <Route path="/investigations" element={<Investigations />} />
           <Route path="/investigations/:id" element={<InvestigationWorkspace />} />
           <Route path="/investigations/:id/counterfactual" element={<CounterfactualPage />} />

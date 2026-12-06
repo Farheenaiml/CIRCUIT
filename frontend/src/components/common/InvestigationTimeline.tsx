@@ -37,16 +37,16 @@ function Track({ start, end, lanes, anomalies, events }: TrackProps) {
         <div key={lane.key} className="grid grid-cols-[150px_1fr] items-center gap-3">
           <span className="truncate text-[12px] text-fg2">{lane.name}</span>
           <div className="relative h-6 rounded-sm bg-surface">
-            {anomalies.filter((a) => a.sensor_key === lane.key || (a.label === "normal" && li === 0)).map((a) => (
+            {anomalies.filter((a) => a.sensor_key === lane.key).map((a) => (
               <motion.div
                 key={a.id}
-                title={`${a.id} · ${a.description}`}
+                title={`${a.id} · ${fmtDateTime(a.start)} → ${fmtDateTime(a.end)} · ${a.description}`}
                 initial={{ scaleX: 0 }}
                 animate={{ scaleX: 1 }}
                 transition={{ duration: 0.6, delay: 0.08 * li, ease: [0.22, 1, 0.36, 1] }}
                 style={{ left: `${pos(a.start)}%`, width: `${pos(a.end) - pos(a.start)}%`, transformOrigin: "left" }}
                 className={cn("absolute inset-y-1 rounded-[3px] border",
-                  a.label === "normal" ? "border-ok/30 bg-ok/10" : a.severity === "high" ? "border-crit/50 bg-crit/25" : "border-amber/50 bg-amber/20")}
+                  a.label === "normal" ? "border-ok/30 bg-ok/10" : a.label === "shutdown" ? "border-line bg-muted/25" : a.severity === "high" ? "border-crit/50 bg-crit/25" : "border-amber/50 bg-amber/20")}
               />
             ))}
           </div>

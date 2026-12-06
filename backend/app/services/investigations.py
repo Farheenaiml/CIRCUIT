@@ -46,7 +46,7 @@ async def get_case(case_id: str):
     asset = Asset.from_mongo(await db[Col.ASSETS].find_one({"id": case.asset_id}))
     hyps = [Hypothesis.from_mongo(d) for d in await db[Col.HYPOTHESES].find({"case_id": case_id}).sort("prior_score", -1).to_list(100)]
     ev = [EvidenceItem.from_mongo(d) for d in await db[Col.EVIDENCE].find({"case_id": case_id}).sort("evidence_id", 1).to_list(1000)]
-    an = [AnomalyInterval.from_mongo(d) for d in await db[Col.ANOMALIES].find({"case_id": case_id}).sort("start", 1).to_list(500)]
+    an = [AnomalyInterval.from_mongo(d) for d in await db[Col.ANOMALIES].find({"case_id": case_id, "method": "seeded_label"}).sort("start", 1).to_list(500)]
     mt = [MaintenanceEvent.from_mongo(d) for d in await db[Col.MAINTENANCE].find({"asset_id": case.asset_id}).sort("performed_at", 1).to_list(500)]
     return CaseDetail(case=case, asset=asset, hypotheses=hyps, evidence=ev, anomalies=an, maintenance=mt)
 

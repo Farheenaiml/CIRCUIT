@@ -75,8 +75,42 @@ export interface EvidenceItem {
 
 export interface AnomalyInterval {
   id: string; case_id: string | null; asset_id: string; sensor_key: string; start: string; end: string;
-  label: "normal" | "abnormal"; severity: "low" | "medium" | "high"; description: string;
+  label: "normal" | "abnormal" | "shutdown"; severity: "low" | "medium" | "high"; description: string;
   method: "seeded_label" | "detector"; score: number | null; synthetic: boolean;
+  run_id?: string | null; dataset_version_id?: string | null; detector?: DetectorName | null;
+  phase?: "pre_trip" | "post_trip" | "no_trip_reference" | null; affected_sensors?: string[];
+  contributions?: Record<string, number>; n_points?: number | null;
+}
+
+export type DetectorName = "robust_z" | "isolation_forest";
+
+export interface LineageStep { step: string; detail: string; rows_in: number; rows_out: number; params: Record<string, unknown> }
+
+export interface DetectionRequest {
+  dataset_id: string; version?: number; detector: DetectorName; threshold?: number; baseline_fraction?: number;
+  smoothing_window?: number; case_id?: string;
+}
+
+export interface DetectionRun {
+  id: string; dataset_id: string; dataset_version_id: string; dataset_version: number; input_sha256: string;
+  asset_id: string | null; case_id: string | null; detector: DetectorName; params: Record<string, unknown>;
+  threshold: number; threshold_basis: string; status: "complete" | "failed"; n_rows: number; n_operating_rows: number;
+  n_shutdown_rows: number; baseline_start: string; baseline_end: string; baseline_rows: number; trip_at: string | null;
+  trip_source: "request" | "case" | "detected_shutdown" | "none"; sensors_analysed: string[];
+  sensors_skipped: { sensor: string; reason: string }[];
+  baselines: { sensor: string; median: number; mad: number; scale_used: number; scale_method: string }[];
+  contributions: Record<string, number>; fault_interval_count: number; shutdown_interval_count: number;
+  flagged_points: number; lineage: LineageStep[]; warnings: string[]; computed: boolean; created_at: string;
+}
+
+export interface DetectionRunDetail {
+  run: DetectionRun; intervals: AnomalyInterval[];
+  scores: { timestamps: string[]; score: (number | null)[]; state: ("baseline" | "operating" | "shutdown")[]; downsample_step: number };
+}
+
+export interface DatasetSeries {
+  dataset_id: string; dataset_version_id: string; timestamps: string[];
+  channels: { sensor_key: string; values: (number | null)[] }[]; lineage: LineageStep[]; downsample_step: number;
 }
 
 export interface TimelineEvent {

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
+import type { DetectionRequest } from "./types";
 
 export const qk = {
   health: ["health"] as const,
@@ -32,6 +33,23 @@ export const useDataset = (id: string | null) =>
 export const useCases = (status?: string) => useQuery({ queryKey: qk.cases(status), queryFn: () => api.cases(status) });
 export const useCaseDetail = (id: string) => useQuery({ queryKey: qk.caseDetail(id), queryFn: () => api.caseDetail(id), enabled: !!id });
 export const useReports = () => useQuery({ queryKey: qk.reports, queryFn: api.reports });
+export const useDatasetSeries = (id: string | undefined, version?: number) =>
+  useQuery({ queryKey: ["dataset-series", id, version ?? "latest"], queryFn: () => api.datasetSeries(id!, version), enabled: !!id });
+export const useRuns = (p: { dataset_id?: string; case_id?: string }) =>
+  useQuery({ queryKey: ["runs", p], queryFn: () => api.runs(p), enabled: !!(p.dataset_id || p.case_id) });
+export const useRun = (id: string | null | undefined) =>
+  useQuery({ queryKey: ["run", id], queryFn: () => api.run(id!), enabled: !!id, staleTime: Infinity });
+
+export function useRunDetection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DetectionRequest) => api.runDetection(body),
+    onSuccess: (d) => {
+      qc.setQueryData(["run", d.run.id], d);
+      qc.invalidateQueries({ queryKey: ["runs"] });
+    },
+  });
+}
 
 export function useUploadDataset(onProgress: (pct: number) => void) {
   const qc = useQueryClient();

@@ -44,9 +44,16 @@ class AnomalyInterval(BaseDocument):
     sensor_key: str
     start: datetime
     end: datetime
-    label: Literal["normal", "abnormal"]
+    label: Literal["normal", "abnormal", "shutdown"]
     severity: Literal["low", "medium", "high"]
     description: str
     method: Literal["seeded_label", "detector"] = "seeded_label"
     score: Optional[float] = None
     synthetic: bool = True
+    run_id: Optional[str] = None
+    dataset_version_id: Optional[str] = None
+    detector: Optional[str] = None
+    phase: Optional[Literal["pre_trip", "post_trip", "no_trip_reference"]] = None
+    affected_sensors: list[str] = Field(default_factory=list)
+    contributions: dict[str, float] = Field(default_factory=dict)
+    n_points: Optional[int] = None

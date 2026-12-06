@@ -5,6 +5,15 @@
 /.gitconfig
 /deployer-agent-docs/
 
+# Markdown excluded from the public repository
+/CIRCUIT_*.md
+/DEPLOYMENT_GUIDE.md
+/FEATURE_VERIFICATION.md
+/KNOWN_LIMITATIONS.md
+/frontend/README.md
+/memory/PRD.md
+/test_result.md
+
 # Local test output
 /test_reports/iteration_*.json
 /test_reports/pytest/*.xml

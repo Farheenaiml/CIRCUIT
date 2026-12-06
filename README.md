@@ -199,9 +199,3 @@ For complete request and response schemas, run the backend and open `/api/docs`.
 ## Project documentation
 
 - [Architecture](./ARCHITECTURE.md)
-- [Local demo and deployment boundaries](./DEPLOYMENT_GUIDE.md)
-- [Feature verification](./FEATURE_VERIFICATION.md)
-- [Known limitations](./KNOWN_LIMITATIONS.md)
-- [Hybrid retrieval benchmark](./CIRCUIT_HYBRID_RAG_BENCHMARK.md)
-- [Demo script](./CIRCUIT_DEMO_SCRIPT.md) and [checklist](./CIRCUIT_DEMO_CHECKLIST.md)
-- [Publication checklist](./CIRCUIT_PUBLICATION_CHECKLIST.md)

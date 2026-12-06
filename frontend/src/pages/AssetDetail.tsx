@@ -43,7 +43,7 @@ export default function AssetDetail() {
             initial={{ opacity: 0, scale: 1.05 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 1.1, ease }}
-            className="mono-img h-[380px] w-full object-cover"
+            className="h-[380px] w-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/30 to-transparent" />
           <div className="absolute inset-x-0 bottom-0 p-6">

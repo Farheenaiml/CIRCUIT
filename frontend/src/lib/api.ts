@@ -2,6 +2,7 @@ import type {
   ApiErrorBody, Asset, AssetSeries, CaseDetail, CaseSummary, DashboardSummary, DatasetDetail, EvidenceItem, Health,
   InvestigationReport, MaintenanceEvent, ModuleStatus, Page, PublicConfig, SensorDataset, AnomalyInterval,
   DatasetSeries, DetectionRequest, DetectionRun, DetectionRunDetail, RcaAnalysis, RcaRequest, ResolvedRecord,
+  AgentReview, CfRequest, CfResult, CfScenario,
 } from "./types";
 
 const BACKEND = (import.meta.env.REACT_APP_BACKEND_URL || "").replace(/\/$/, "");
@@ -82,4 +83,13 @@ export const api = {
     request<RcaAnalysis>("/rca/analyses", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   rcaAnalyses: (p: { case_id?: string; run_id?: string }) => request<Page<RcaAnalysis>>(`/rca/analyses${qs({ ...p, limit: 10 })}`),
   record: (id: string) => request<ResolvedRecord>(`/rca/records/${encodeURIComponent(id)}`),
+  reviews: (p: { analysis_id: string; role: string }) => request<Page<AgentReview>>(`/agents/reviews${qs(p)}`),
+  createReview: (body: { analysis_id: string; role: string; mode: string }) =>
+    request<AgentReview>("/agents/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  evaluateCf: (body: CfRequest) =>
+    request<CfResult>("/counterfactual/evaluate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  scenarios: (case_id: string) => request<Page<CfScenario>>(`/counterfactual/scenarios${qs({ case_id })}`),
+  saveScenario: (body: CfRequest & { name: string }) =>
+    request<CfScenario>("/counterfactual/scenarios", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  archiveScenario: (id: string) => request<void>(`/counterfactual/scenarios/${encodeURIComponent(id)}`, { method: "DELETE" }),
 };

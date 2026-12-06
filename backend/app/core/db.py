@@ -36,6 +36,8 @@ class Col:
     RUNS = "detection_runs"
     RUN_SCORES = "detection_scores"
     RCA = "rca_analyses"
+    SCENARIOS = "counterfactual_scenarios"
+    REVIEWS = "agent_reviews"
 
 
 async def ensure_indexes() -> None:
@@ -58,3 +60,7 @@ async def ensure_indexes() -> None:
     await db[Col.ANOMALIES].create_index("id")
     await db[Col.RCA].create_index([("case_id", 1), ("created_at", -1)])
     await db[Col.RCA].create_index("id", unique=True)
+    await db[Col.SCENARIOS].create_index([("case_id", 1), ("created_at", -1)])
+    await db[Col.REVIEWS].create_index([("analysis_id", 1), ("role", 1), ("created_at", -1)])
+    await db[Col.RUNS].create_index("id")
+    await db[Col.VERSIONS].create_index("id")

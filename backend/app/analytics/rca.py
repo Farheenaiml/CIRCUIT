@@ -17,7 +17,7 @@ PARAMS = dict(tau_days=14.0, lookback_days=90.0, post_trip_hours=168.0, post_tri
 assert abs(sum(WEIGHTS.values()) - 1.0) < 1e-9
 
 WEIGHT_DOCS = {
-    "temporal": "Mean temporal weight of the top-3 supporting citations. exp(-days_before_trip/14) up to 90 days before; 0.8 within 7 days after (post-trip findings); 0.5 if undated.",
+    "temporal": "Sum of the top-3 supporting citations' temporal weights divided by 3 (fewer than 3 supports score lower). exp(-days_before_trip/14) up to 90 days before; 0.8 within 7 days after (post-trip findings); 0.5 if undated.",
     "sensor": "Share of the failure mode's expected symptom channels (missing channels count as not observed) that were flagged in a pre-trip anomaly interval AND moved in the expected direction.",
     "maintenance": "Best TF-IDF cosine similarity between the hypothesis and a non-contradicting maintenance/inspection record inside the time window, saturating at 0.30.",
     "rules": "Share of evaluable engineering rule checks passed: expected direction of each symptom (peak sustained 5-point rolling-median robust shift |z| >= 3 inside the pre-trip fault window), onset order, and absence of corroboration where the mode requires it.",
@@ -134,10 +134,13 @@ def _cit(d: Doc, pol: str, basis: str, reason: str, sim: float, tw: float) -> di
                 strength=CONTRA_STRENGTH.get(basis) if pol == "contradicts" else None)
 
 
-def _doc_citations(h: dict, mode: Optional[dict], docs: list[Doc], sims: np.ndarray, ref: pd.Timestamp) -> tuple[list[dict], tuple[float, Optional[str]]]:
+def _doc_citations(h: dict, mode: Optional[dict], docs: list[Doc], sims: np.ndarray, ref: pd.Timestamp,
+                   excluded: frozenset = frozenset()) -> tuple[list[dict], tuple[float, Optional[str]]]:
     cits, seen = [], set()
     best_m: tuple[float, Optional[str]] = (0.0, None)
     for j, d in enumerate(docs):
+        if d.ref_id in excluded:
+            continue
         sim, tw = float(sims[j]), temporal_weight(d.at, ref)
         key = d.source_id or d.ref_id
         link = d.hyp_links.get(h["id"])
@@ -233,9 +236,9 @@ def _sensor_checks(mode: dict, ctx: Optional[SensorCtx], roles: dict[str, str], 
 
 
 def score_one(h: dict, docs: list[Doc], sims: np.ndarray, ctx: Optional[SensorCtx], roles: dict[str, str], ref: pd.Timestamp,
-              maint_available: bool, library: bool) -> dict:
+              maint_available: bool, library: bool, weights: dict[str, float], pw: float, excluded: frozenset = frozenset()) -> dict:
     mode = h.get("mode") or mode_for(f"{h['title']} {h['component']}")
-    cits, (best_sim, best_ref) = _doc_citations(h, mode, docs, sims, ref)
+    cits, (best_sim, best_ref) = _doc_citations(h, mode, docs, sims, ref, excluded)
     checks: list[dict] = []
     s_score = None
     if mode:
@@ -246,14 +249,14 @@ def score_one(h: dict, docs: list[Doc], sims: np.ndarray, ctx: Optional[SensorCt
     tws = sorted((c["temporal_weight"] for c in sup if c["temporal_weight"] is not None), reverse=True)[:PARAMS["top_k_temporal"]]
     evald = [c for c in checks if c["passed"] is not None]
     comp = {
-        "temporal": float(np.mean(tws)) if tws else 0.0,
+        "temporal": sum(tws) / PARAMS["top_k_temporal"],
         "sensor": s_score or 0.0,
         "maintenance": min(1.0, best_sim / PARAMS["maintenance_similarity_saturation"]),
         "rules": sum(c["passed"] for c in evald) / len(evald) if evald else 0.0,
     }
     contradiction = 1 - float(np.prod([1 - c["strength"] for c in con])) if con else 0.0
-    base = sum(WEIGHTS[k] * v for k, v in comp.items())
-    final = base * (1 - PENALTY_WEIGHT * contradiction)
+    base = sum(weights[k] * v for k, v in comp.items())
+    final = base * (1 - pw * contradiction)
 
     cats = {"sensor" if c["kind"] == "sensor_anomaly" else c["kind"] for c in sup}
     other = cats - {"sensor"}
@@ -274,7 +277,7 @@ def score_one(h: dict, docs: list[Doc], sims: np.ndarray, ctx: Optional[SensorCt
     else:
         why.append("No engineering rule exists for this mechanism; scored on retrieved evidence only.")
     why.append(f"Best maintenance-history match {best_ref} (TF-IDF {best_sim:.2f})." if best_ref else "No maintenance or inspection record matched in the time window.")
-    why.append(f"{len(sup)} supporting and {len(con)} contradicting citations; contradiction penalty -{PENALTY_WEIGHT * contradiction:.0%}.")
+    why.append(f"{len(sup)} supporting and {len(con)} contradicting citations; contradiction penalty -{pw * contradiction:.0%}.")
     if conf == "limited":
         why.append("Limited confidence: evidence comes from sensor statistics only or maintenance records are missing.")
 
@@ -283,14 +286,14 @@ def score_one(h: dict, docs: list[Doc], sims: np.ndarray, ctx: Optional[SensorCt
                 failure_mode=mode["code"] if mode else None, kind="signature_finding" if library else "seeded_hypothesis",
                 prior_score=h.get("prior_score"), score=round(final, 4), confidence=conf,
                 breakdown=dict(**{k: round(v, 4) for k, v in comp.items()}, contradiction=round(contradiction, 4), base=round(base, 4),
-                               penalty_factor=round(1 - PENALTY_WEIGHT * contradiction, 4), final=round(final, 4), maintenance_ref=best_ref),
+                               penalty_factor=round(1 - pw * contradiction, 4), final=round(final, 4), maintenance_ref=best_ref),
                 supporting_evidence_ids=dedup(sup), contradicting_evidence_ids=dedup(con), citations=cits, rule_checks=checks, why=why)
 
 
-def explain_order(ranked: list[dict]) -> list[str]:
+def explain_order(ranked: list[dict], weights: dict[str, float] = WEIGHTS) -> list[str]:
     out = []
     for a, b in zip(ranked, ranked[1:]):
-        diffs = {k: WEIGHTS[k] * (a["breakdown"][k] - b["breakdown"][k]) for k in WEIGHTS}
+        diffs = {k: weights[k] * (a["breakdown"][k] - b["breakdown"][k]) for k in weights}
         diffs["fewer contradictions"] = b["breakdown"]["base"] * (1 - b["breakdown"]["penalty_factor"]) - a["breakdown"]["base"] * (1 - a["breakdown"]["penalty_factor"])
         k, v = max(diffs.items(), key=lambda kv: kv[1])
         out.append(f"#{a['rank']} {a['title']} ({a['score']:.2f}) ranks above #{b['rank']} {b['title']} ({b['score']:.2f}): "
@@ -298,19 +301,31 @@ def explain_order(ranked: list[dict]) -> list[str]:
     return out
 
 
-def rank(hyps: list[dict], docs: list[Doc], ctx: Optional[SensorCtx], sensors: list[str], ref: pd.Timestamp, library: bool = False) -> dict:
+def normalize_weights(w: Optional[dict[str, float]]) -> dict[str, float]:
+    if not w:
+        return dict(WEIGHTS)
+    vals = {k: max(0.0, float(w.get(k, WEIGHTS[k]))) for k in WEIGHTS}
+    total = sum(vals.values())
+    return {k: v / total for k, v in vals.items()} if total > 0 else dict(WEIGHTS)
+
+
+def rank(hyps: list[dict], docs: list[Doc], ctx: Optional[SensorCtx], sensors: list[str], ref: pd.Timestamp, library: bool = False,
+         weights: Optional[dict[str, float]] = None, penalty_weight: Optional[float] = None, excluded: frozenset = frozenset()) -> dict:
+    weights = normalize_weights(weights)
+    pw = PENALTY_WEIGHT if penalty_weight is None else min(1.0, max(0.0, penalty_weight))
     roles = resolve_roles(sensors)
     queries = []
     for h in hyps:
         mode = h.get("mode") or mode_for(f"{h['title']} {h['component']}")
         queries.append(f"{h['title']} {h['component']} {h['mechanism']} {mode['query'] if mode else ''}")
     sims = tfidf_matrix(docs, queries)
-    maint_available = any(d.ref_type == "maintenance_event" or d.kind in ("maintenance_record", "inspection_finding") for d in docs)
-    scored = [score_one(h, docs, sims[i], ctx, roles, ref, maint_available, library) for i, h in enumerate(hyps)]
+    maint_available = any((d.ref_type == "maintenance_event" or d.kind in ("maintenance_record", "inspection_finding")) and d.ref_id not in excluded for d in docs)
+    scored = [score_one(h, docs, sims[i], ctx, roles, ref, maint_available, library, weights, pw, excluded) for i, h in enumerate(hyps)]
     scored.sort(key=lambda r: (-r["score"], r["hypothesis_id"]))
     for i, r in enumerate(scored, start=1):
         r["rank"] = i
-    return dict(hypotheses=scored, summary=explain_order(scored), roles=roles, maintenance_available=maint_available)
+    return dict(hypotheses=scored, summary=explain_order(scored, weights), roles=roles, maintenance_available=maint_available,
+                weights=weights, penalty_weight=pw)
 
 
 def retrieve(docs: list[Doc], query: str, ref: pd.Timestamp, limit: int = 10) -> list[dict]:

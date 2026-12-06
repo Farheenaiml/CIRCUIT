@@ -2,7 +2,9 @@
 import hashlib
 import json
 import uuid
+from dataclasses import replace
 from datetime import datetime, timezone
+from functools import lru_cache
 from typing import Optional
 
 import pandas as pd
@@ -25,6 +27,11 @@ from app.services.investigations import get_case_or_404
 
 router = APIRouter(prefix="/rca", tags=["rca scoring"])
 INPUT_LABEL = {"synthetic_seed": "SYNTHETIC INPUT / COMPUTED ANALYSIS", "uploaded": "UPLOADED INPUT / COMPUTED ANALYSIS"}
+
+
+@lru_cache(maxsize=8)
+def _frame(file_path: str, smoothing: int) -> pd.DataFrame:
+    return load_version_frame(settings.storage_dir, file_path, smoothing)[0]
 
 
 def record_hash(doc: dict) -> str:
@@ -67,7 +74,7 @@ async def _docs(case_id: Optional[str], asset_id: Optional[str]) -> list[rca.Doc
     return docs
 
 
-async def _build(req: RcaRequest) -> RcaAnalysis:
+async def gather_inputs(req: RcaRequest) -> dict:
     db = get_db()
     case = await get_case_or_404(req.case_id) if req.case_id else None
     run = None
@@ -104,7 +111,7 @@ async def _build(req: RcaRequest) -> RcaAnalysis:
         warnings.append("Anomaly intervals are seeded labels (SYNTHETIC), not detector output. Run detection for computed intervals.")
 
     smoothing = int(run.params.get("smoothing_window") or 1) if run else 1
-    frame, _ = await run_in_threadpool(load_version_frame, settings.storage_dir, version.file_path, smoothing)
+    frame = await run_in_threadpool(_frame, version.file_path, smoothing)
     ivs = [(AnomalyInterval.from_mongo(d), record_hash(d)) for d in raw_iv]
     if baseline is None:
         normal = [iv for iv, _ in ivs if iv.label == "normal"]
@@ -136,7 +143,30 @@ async def _build(req: RcaRequest) -> RcaAnalysis:
         hyps = [Hypothesis.from_mongo(d).model_dump() for d in await db[Col.HYPOTHESES].find({"case_id": case.id}).sort("id", 1).to_list(100)]
         if not hyps:
             warnings.append("No candidate causes are recorded for this case. CIRCUIT does not invent causes.")
-    result = await run_in_threadpool(rca.rank, hyps, docs, ctx, list(frame.columns), ref, library)
+    return dict(case=case, run=run, ds=ds, version=version, asset_id=asset_id, hyps=hyps, docs=docs, ctx=ctx, sensors=list(frame.columns),
+                ref=ref, ref_basis=ref_basis, library=library, warnings=warnings, source=source, anomaly_source=anomaly_source, smoothing=smoothing)
+
+
+def expand_excluded(docs: list, excluded: frozenset) -> frozenset:
+    """Disabling a record also disables records derived from the same source (e.g. an evidence item and its work order)."""
+    sources = {d.source_id for d in docs if d.ref_id in excluded and d.source_id} | set(excluded)
+    return frozenset(excluded | {d.ref_id for d in docs if d.source_id in sources or d.ref_id in sources})
+
+
+def score_inputs(inp: dict, weights: Optional[dict] = None, penalty_weight: Optional[float] = None, excluded: frozenset = frozenset()) -> dict:
+    excluded = expand_excluded(inp["docs"], excluded)
+    ctx = inp["ctx"]
+    if excluded:
+        ctx = replace(ctx, flagged={s: [i for i in ids if i not in excluded] for s, ids in ctx.flagged.items()})
+    return rca.rank(inp["hyps"], inp["docs"], ctx, inp["sensors"], inp["ref"], inp["library"], weights, penalty_weight, excluded)
+
+
+async def _build(req: RcaRequest) -> RcaAnalysis:
+    inp = await gather_inputs(req)
+    case, run, ds, version, hyps, library, source = inp["case"], inp["run"], inp["ds"], inp["version"], inp["hyps"], inp["library"], inp["source"]
+    warnings, asset_id, ref, ref_basis, smoothing = list(inp["warnings"]), inp["asset_id"], inp["ref"], inp["ref_basis"], inp["smoothing"]
+    anomaly_source = inp["anomaly_source"]
+    result = await run_in_threadpool(score_inputs, inp)
     if not result["maintenance_available"]:
         warnings.append("No maintenance or inspection records available for this asset: every finding is limited confidence.")
 

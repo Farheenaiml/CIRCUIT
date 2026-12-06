@@ -9,6 +9,7 @@ import { DetectionControls } from "@/components/detection/DetectionControls";
 import { RunHistory } from "@/components/detection/RunHistory";
 import { RunResult } from "./DatasetDetail";
 import { RcaPanel } from "@/components/rca/RcaPanel";
+import { ReviewPanel } from "@/components/agents/ReviewPanel";
 import { useUI } from "@/store/ui";
 import { cn, fmtDateTime, fmtNum, imageSrc, CHART_SERIES_COLORS } from "@/lib/utils";
 import { stagger } from "@/lib/motion";
@@ -41,7 +42,7 @@ function LeftPanel({ d }: { d: CaseDetail }) {
   return (
     <div className="space-y-6 p-4" data-testid="workspace-left-panel">
       <Link to={`/assets/${d.asset.id}`} className="group block overflow-hidden rounded-md border border-line" data-testid="workspace-asset-link">
-        <img src={imageSrc(d.asset.image_key)} alt={d.asset.name} className="mono-img h-28 w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+        <img src={imageSrc(d.asset.image_key)} alt={d.asset.name} className="h-28 w-full object-cover transition-transform duration-500 group-hover:scale-105" />
         <div className="p-3">
           <div className="flex items-center justify-between gap-2"><span className="num text-[11.5px] text-fg2">{d.asset.tag}</span><StatusBadge status={d.asset.status} /></div>
           <p className="mt-1 text-[13px] leading-snug text-fg">{d.asset.name}</p>
@@ -197,6 +198,7 @@ function CenterPanel({ d }: { d: CaseDetail }) {
         tabs={[
           { id: "analysis", label: "Analysis", content: <Analysis key={run?.run.id ?? "none"} d={d} run={run} /> },
           { id: "rca", label: "Root cause", count: d.hypotheses.length, content: <RcaPanel caseId={d.case.id} hasRun={!!runs?.items.length} /> },
+          { id: "review", label: "AI review", content: <ReviewPanel d={d} /> },
           { id: "detection", label: "Detection", count: runs?.total, content: c.dataset_id ? (
             <div className="space-y-6" data-testid="workspace-detection">
               <DetectionControls datasetId={c.dataset_id} caseId={c.id} onComplete={(r) => setRunId(r.run.id)} />

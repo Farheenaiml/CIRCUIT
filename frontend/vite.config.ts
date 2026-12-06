@@ -15,6 +15,14 @@ export default defineConfig(({ mode }) => {
       strictPort: Boolean(env.PORT),
       allowedHosts: true,
       hmr: hmrPort ? { clientPort: hmrPort } : undefined,
+      warmup: { clientFiles: ["./src/main.tsx", "./src/App.tsx", "./src/pages/*.tsx", "./src/components/**/*.tsx"] },
+    },
+    optimizeDeps: {
+      include: [
+        "react", "react-dom", "react-dom/client", "react-router-dom", "@tanstack/react-query", "zustand", "framer-motion",
+        "echarts", "echarts-for-react", "@xyflow/react", "lucide-react", "cmdk", "clsx", "tailwind-merge",
+        "@radix-ui/react-dialog", "@radix-ui/react-switch",
+      ],
     },
     preview: { host: "0.0.0.0", port: Number(env.PORT || 4173), allowedHosts: true },
     build: {

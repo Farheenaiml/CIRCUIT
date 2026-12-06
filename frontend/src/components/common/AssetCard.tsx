@@ -19,7 +19,7 @@ export function AssetCard({ asset }: { asset: Asset }) {
             src={imageSrc(asset.image_key)}
             alt={asset.name}
             loading="lazy"
-            className="mono-img h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]"
+            className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-bg/80 via-transparent to-transparent" />
           <div className="absolute left-3 top-3"><StatusBadge status={asset.status} /></div>

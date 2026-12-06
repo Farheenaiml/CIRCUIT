@@ -53,6 +53,26 @@ export function useRunRca() {
   });
 }
 
+export const useReviews = (analysisId: string | undefined, role: string) =>
+  useQuery({ queryKey: ["reviews", analysisId, role], queryFn: () => api.reviews({ analysis_id: analysisId!, role }), enabled: !!analysisId });
+export function useCreateReview() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.createReview,
+    onSuccess: (r) => qc.invalidateQueries({ queryKey: ["reviews", r.analysis_id, r.role] }),
+  });
+}
+export const useScenarios = (caseId: string) => useQuery({ queryKey: ["scenarios", caseId], queryFn: () => api.scenarios(caseId) });
+export const useEvaluateCf = () => useMutation({ mutationFn: api.evaluateCf });
+export function useSaveScenario() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.saveScenario, onSuccess: () => qc.invalidateQueries({ queryKey: ["scenarios"] }) });
+}
+export function useArchiveScenario() {
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: api.archiveScenario, onSuccess: () => qc.invalidateQueries({ queryKey: ["scenarios"] }) });
+}
+
 export function useRunDetection() {
   const qc = useQueryClient();
   return useMutation({

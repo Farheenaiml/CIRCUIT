@@ -10,10 +10,11 @@ import { OriginTag } from "@/components/common/OriginTag";
 import { InvestigationTimeline } from "@/components/common/InvestigationTimeline";
 import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 import { ErrorState } from "@/components/common/ErrorState";
+import { CounterfactualLab } from "@/components/counterfactual/CounterfactualLab";
 
 const SUB = [
   { to: "", label: "Workspace", phase: null },
-  { to: "/counterfactual", label: "Counterfactual", phase: 6 },
+  { to: "/counterfactual", label: "Counterfactual", phase: null },
   { to: "/replay", label: "Replay", phase: 7 },
   { to: "/ledger", label: "Ledger", phase: 7 },
 ];
@@ -60,16 +61,12 @@ export function CounterfactualPage() {
   return (
     <CaseModuleLayout>
       {(d) => (
-        <PhasePlaceholder phase={6} title="Counterfactual analysis" modules={["counterfactual", "stability"]}
-          description="Ask whether the trip would still have occurred if a candidate cause were removed or a maintenance action had gone differently. Scenarios will be simulated against the case data; nothing is simulated in Phase 1."
-          capabilities={["Define interventions per hypothesis (e.g. 'oil grade = VG 46')", "Re-run scoring on perturbed evidence and report the delta", "Stability runs that test whether the ranking survives window and evidence perturbations"]}
-          contracts={["CounterfactualScenario", "StabilityRun"]}>
-          <div className="panel p-6">
-            <h3 className="eyebrow mb-3">Hypotheses that will receive scenarios</h3>
-            <ul className="space-y-2">{d.hypotheses.map((h) => <li key={h.id} className="flex items-center gap-3 text-[13px] text-fg"><span className="num text-[11px] text-muted">{h.id}</span>{h.title}</li>)}</ul>
-            {!d.hypotheses.length && <p className="text-[13px] text-muted">No hypotheses on this case.</p>}
-          </div>
-        </PhasePlaceholder>
+        <div className="space-y-4">
+          <p className="max-w-3xl text-[13px] leading-relaxed text-fg2">
+            Disable or restore evidence and adjust scoring weights. Every change re-runs the real Phase 3 scoring engine, including contradiction penalties. Nothing here edits stored evidence or the saved ranking.
+          </p>
+          <CounterfactualLab d={d} />
+        </div>
       )}
     </CaseModuleLayout>
   );

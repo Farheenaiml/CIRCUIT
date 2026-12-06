@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { pageTransition } from "@/lib/motion";
@@ -6,6 +6,7 @@ import { useUI } from "@/store/ui";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { CommandPalette } from "./CommandPalette";
+import { LoadingSkeleton } from "@/components/common/LoadingSkeleton";
 
 export function AppShell() {
   const location = useLocation();
@@ -38,7 +39,7 @@ export function AppShell() {
             {...pageTransition}
             className={fullBleed ? "min-w-0 flex-1" : "mx-auto w-full min-w-0 max-w-[1440px] flex-1 px-6 py-8 lg:px-10 lg:py-10"}
           >
-            <Outlet />
+            <Suspense fallback={<LoadingSkeleton />}><Outlet /></Suspense>
           </motion.main>
         </AnimatePresence>
       </div>

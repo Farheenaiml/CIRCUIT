@@ -77,7 +77,7 @@ function StatusOverview({ d }: { d: DashboardSummary }) {
       <div className="space-y-2">
         {d.attention_assets.map((a) => (
           <Link key={a.id} to={`/assets/${a.id}`} data-testid={`attention-asset-${a.id}`} className="group flex items-center gap-3 rounded-md border border-line-soft p-2 transition-colors hover:bg-elevated">
-            <img src={imageSrc(a.image_key)} alt="" className="mono-img h-11 w-16 rounded-sm object-cover" />
+            <img src={imageSrc(a.image_key)} alt="" className="h-11 w-16 rounded-sm object-cover" />
             <div className="min-w-0 flex-1">
               <div className="truncate text-[13px] text-fg">{a.name}</div>
               <div className="num text-[11px] text-muted">{a.tag} · crit. {a.criticality}</div>

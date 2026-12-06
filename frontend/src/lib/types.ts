@@ -191,6 +191,37 @@ export interface RcaRequest { case_id?: string; run_id?: string; use_seeded_labe
 
 export interface ResolvedRecord { ref_id: string; ref_type: RefType; content_hash: string | null; record: Record<string, unknown> }
 
+export interface ReviewStatement {
+  text: string; type: "verified" | "interpretation" | "uncertainty"; category: string | null;
+  citations: string[]; hypothesis_refs: string[]; rejected_citations: string[];
+}
+export interface AgentReview {
+  id: string; analysis_id: string; case_id: string | null; role: "investigator" | "skeptic"; target_hypothesis_id: string | null;
+  headline: string; statements: ReviewStatement[]; generator: "llm" | "deterministic_fallback"; model: string | null;
+  fallback_reason: string | null; affects_scores: boolean; analysis_fingerprint: string; created_at: string;
+  validation: { statements_received: number; statements_kept: number; citations_checked: number; citations_valid: number; rejected_citations: string[]; dropped: string[] };
+}
+
+export interface CfRequest { analysis_id: string; disabled_refs: string[]; weights?: Record<string, number>; penalty_weight?: number }
+export interface PoolItem { ref_id: string; ref_type: RefType; kind: string | null; label: string; observed_at: string | null; cited_by: string[] }
+export interface RankRow {
+  hypothesis_id: string; title: string; rank: number; score: number; confidence: string; breakdown: ScoreBreakdown;
+  supporting_evidence_ids: string[]; contradicting_evidence_ids: string[];
+}
+export interface CfDelta {
+  hypothesis_id: string; title: string; original_rank: number; modified_rank: number; original_score: number; modified_score: number;
+  delta_score: number; rank_change: number; original_contradiction: number; modified_contradiction: number;
+}
+export interface CfResult {
+  analysis_id: string; case_id: string | null; engine: string; original: RankRow[]; modified: RankRow[]; deltas: CfDelta[];
+  weights: Record<string, number>; penalty_weight: number; disabled_refs: string[]; unknown_refs: string[];
+  leader_changed: boolean; original_matches_stored: boolean; pool: PoolItem[];
+}
+export interface CfScenario {
+  id: string; case_id: string | null; analysis_id: string; name: string; disabled_refs: string[];
+  weights: Record<string, number>; penalty_weight: number; result: CfResult; created_at: string;
+}
+
 export interface PublicConfig {
   app_name: string; app_env: string; api_version: string; database_engine: string; database_name: string;
   storage_backend: string; max_upload_mb: number; seed_version: string | null; seed: number | null;

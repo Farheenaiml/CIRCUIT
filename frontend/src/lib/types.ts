@@ -11,6 +11,12 @@ export interface Page<T> { items: T[]; total: number }
 export interface Provenance { source: string; generator: string; seed: number | null; generated_at: string; notes: string | null }
 
 export interface ApiErrorBody { error: { code: string; message: string; details: unknown; request_id: string } }
+export interface ChatTurn { role: "user" | "assistant"; content: string }
+export interface ChatResponse { answer: string; model: string }
+export interface InvestigationCreate {
+  dataset_id: string; title: string; summary: string; severity: "low" | "medium" | "high" | "critical";
+  downtime_start?: string; candidate_causes: string[];
+}
 
 export interface ModuleStatus {
   module: string; title: string; phase: number; status: "implemented" | "partial" | "planned"; description: string; endpoints: string[];
@@ -120,7 +126,7 @@ export interface TimelineEvent {
 
 export interface Hypothesis {
   id: string; case_id: string; title: string; component: string; mechanism: string;
-  status: "candidate" | "supported" | "refuted" | "open"; prior_score: number; score_basis: "seeded_prior" | "computed";
+  status: "candidate" | "supported" | "refuted" | "open"; prior_score: number; score_basis: "seeded_prior" | "computed" | "user_supplied";
   supporting_evidence_ids: string[]; contradicting_evidence_ids: string[]; synthetic: boolean;
 }
 

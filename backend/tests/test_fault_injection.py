@@ -11,7 +11,7 @@ from app.services.benchmark import router
     "fault_type",
     ["bearing_wear", "lubricant_degradation", "sensor_drift", "filter_fouling"],
 )
-def test_fault_scenarios_run_both_production_detectors(fault_type):
+def test_fault_scenarios_run_both_production_detectors(fault_type, allow_loopback_test_client_sockets):
     application = FastAPI()
     application.include_router(router, prefix="/api")
     register_error_handlers(application)
@@ -37,7 +37,7 @@ def test_fault_scenarios_run_both_production_detectors(fault_type):
         assert repeated.json()["results"] == result["results"]
 
 
-def test_fault_injection_rejects_duplicate_or_unknown_detectors():
+def test_fault_injection_rejects_duplicate_or_unknown_detectors(allow_loopback_test_client_sockets):
     application = FastAPI()
     application.include_router(router, prefix="/api")
     register_error_handlers(application)

@@ -2,7 +2,6 @@
 import asyncio
 import json
 import logging
-import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -13,14 +12,15 @@ from fastapi import APIRouter
 from app.contracts.common import Page
 from app.contracts.rca import RcaAnalysis
 from app.contracts.review import CitationCheck, InvestigatorReview, ReviewRequest, ReviewStatement
+from app.core.config import settings
 from app.core.db import Col, get_db
 from app.core.errors import NotFound
 from app.services.counterfactual import get_analysis
+from app.services.groq import GroqError, complete
 from app.services.rca import LOOKUP
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/agents", tags=["ai review agents"])
-MODEL = ("anthropic", "claude-sonnet-5-5")
 MAX_STATEMENTS = 8
 
 RULES = """Rules:
@@ -167,14 +167,14 @@ def fallback(a: RcaAnalysis, role: str) -> dict:
     return {"headline": head, "statements": st}
 
 
-async def _llm(role: str, facts: dict, session: str) -> dict:
-    try:
-        from emergentintegrations.llm.chat import LlmChat, UserMessage
-    except ImportError as exc:
-        raise RuntimeError("The optional hosted LLM integration is not installed") from exc
-
-    chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=session, system_message=PROMPTS[role]).with_model(*MODEL)
-    reply = await asyncio.wait_for(chat.send_message(UserMessage(text="FACTS:\n" + json.dumps(facts, default=str))), timeout=120)
+async def _llm(role: str, facts: dict) -> dict:
+    reply = await asyncio.wait_for(
+        complete([
+            {"role": "system", "content": PROMPTS[role]},
+            {"role": "user", "content": "FACTS:\n" + json.dumps(facts, default=str)},
+        ], max_tokens=1800),
+        timeout=120,
+    )
     return _parse(reply)
 
 
@@ -202,10 +202,11 @@ async def create_review(req: ReviewRequest):
             payload, gen, reason = fallback(a, req.role), "deterministic_fallback", "requested deterministic mode"
         else:
             try:
-                payload = await _llm(req.role, facts, rid)
+                payload = await _llm(req.role, facts)
             except Exception as e:  # noqa: BLE001
                 log.warning("agent LLM failed: %s", type(e).__name__)
-                payload, gen, reason = fallback(a, req.role), "deterministic_fallback", f"LLM unavailable ({type(e).__name__})"
+                reason = e.message if isinstance(e, GroqError) else f"LLM unavailable ({type(e).__name__})"
+                payload, gen = fallback(a, req.role), "deterministic_fallback"
     allowed = {c.ref_id for h in a.hypotheses for c in h.citations}
     resolvable = set(records.keys())
     tampered = await _tampered_ids(a) if a.hypotheses else set()
@@ -217,7 +218,8 @@ async def create_review(req: ReviewRequest):
         statements, check = validate(payload, allowed, fact_text, hyp_ids, False, resolvable, tampered)
     r = InvestigatorReview(id=rid, analysis_id=a.id, case_id=a.case_id, role=req.role, target_hypothesis_id=a.hypotheses[0].hypothesis_id if a.hypotheses else None,
                            headline=str(payload.get("headline") or "")[:240], statements=statements, validation=check, generator=gen,
-                           model=f"{MODEL[0]}/{MODEL[1]}" if gen == "llm" else None, fallback_reason=reason,
+                           model=f"groq/{settings.groq_model}" if gen == "llm" else None,
+                           fallback_reason=reason,
                            analysis_fingerprint=a.input_fingerprint, created_at=datetime.now(timezone.utc))
     await get_db()[Col.REVIEWS].insert_one(r.to_mongo())
     return r

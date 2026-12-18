@@ -18,6 +18,7 @@ from app.contracts.evidence import AnomalyInterval
 from app.core.config import settings
 from app.core.db import Col, get_db, transaction
 from app.core.errors import NotFound
+from app.core.workspace import workspace_storage_dir
 
 router = APIRouter(prefix="/anomaly", tags=["anomaly"])
 
@@ -77,7 +78,7 @@ async def create_run(req: DetectionRequest):
     ds, version = await _resolve_version(req.dataset_id, req.version)
     trip_at, trip_source, case_id = await _resolve_trip(req, ds)
     preprocessing_started_ns = perf_counter_ns()
-    frame, lineage = await run_in_threadpool(load_version_frame, settings.storage_dir, version.file_path, req.smoothing_window)
+    frame, lineage = await run_in_threadpool(load_version_frame, workspace_storage_dir(), version.file_path, req.smoothing_window)
     preprocessing_ms = (perf_counter_ns() - preprocessing_started_ns) / 1_000_000
     trip_ts = pd.Timestamp(trip_at).tz_convert("UTC") if trip_at else None
     detection_started_ns = perf_counter_ns()

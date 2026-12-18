@@ -25,7 +25,7 @@ class Hypothesis(BaseDocument):
     mechanism: str
     status: Literal["candidate", "supported", "refuted", "open"] = "candidate"
     prior_score: float = Field(ge=0, le=1)
-    score_basis: Literal["seeded_prior", "computed"] = "seeded_prior"
+    score_basis: Literal["seeded_prior", "computed", "user_supplied"] = "seeded_prior"
     supporting_evidence_ids: list[str] = Field(default_factory=list)
     contradicting_evidence_ids: list[str] = Field(default_factory=list)
     synthetic: bool = True

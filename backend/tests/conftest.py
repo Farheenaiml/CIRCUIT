@@ -1,3 +1,4 @@
+import ipaddress
 import os
 import socket
 import tempfile
@@ -7,6 +8,7 @@ import pytest
 
 _TEST_ROOT = tempfile.TemporaryDirectory(prefix="circuit-pytest-")
 _TEST_STORAGE = Path(_TEST_ROOT.name)
+_ORIGINAL_SOCKET_CONNECT = socket.socket.connect
 
 
 def pytest_configure(config):
@@ -29,6 +31,8 @@ def pytest_configure(config):
         "REACT_APP_BACKEND_URL": "",
         "STORAGE_DIR": str(_TEST_STORAGE / "storage"),
         "SQLITE_DATABASE_PATH": str(_TEST_STORAGE / "circuit.sqlite3"),
+        "AUTH_ENABLED": "false",
+        "AUTH_JWT_SECRET": "",
     })
 
 
@@ -53,3 +57,18 @@ def block_network_access():
     finally:
         for owner, name, original in originals:
             setattr(owner, name, original)
+
+
+@pytest.fixture
+def allow_loopback_test_client_sockets(monkeypatch):
+    def connect(sock, address):
+        host = address[0] if isinstance(address, tuple) and address else None
+        try:
+            is_loopback = ipaddress.ip_address(host).is_loopback
+        except (ValueError, TypeError):
+            is_loopback = False
+        if not is_loopback:
+            raise RuntimeError("Network access is disabled during backend tests.")
+        return _ORIGINAL_SOCKET_CONNECT(sock, address)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)

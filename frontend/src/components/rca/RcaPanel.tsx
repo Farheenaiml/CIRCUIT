@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/common/LoadingSkeleton";
 import { RootCauseCard } from "./RootCauseCard";
 import { RcaGraph } from "./RcaGraph";
 import { RecordDrawer } from "./RecordDrawer";
+import { ReviewPanel } from "@/components/agents/ReviewPanel";
 
 function Header({ a }: { a: RcaAnalysis }) {
   return (
@@ -136,7 +137,7 @@ function Controls({ caseId, runId, hasRun }: { caseId?: string; runId?: string; 
   );
 }
 
-export function RcaPanel({ caseId, runId, hasRun }: { caseId?: string; runId?: string; hasRun: boolean }) {
+export function RcaPanel({ caseId, runId, hasRun, showReviews = false }: { caseId?: string; runId?: string; hasRun: boolean; showReviews?: boolean }) {
   const { data, isLoading, error, refetch } = useRcaAnalyses(runId ? { run_id: runId } : { case_id: caseId });
   const [view, setView] = useState<"cards" | "graph">("cards");
   const [record, setRecord] = useState<string | null>(null);
@@ -181,6 +182,15 @@ export function RcaPanel({ caseId, runId, hasRun }: { caseId?: string; runId?: s
             </>
           )}
         </motion.div>
+      )}
+      {showReviews && (caseId || runId) && (
+        <section className="space-y-4 border-t border-line-soft pt-5" data-testid="dataset-ai-review">
+          <div>
+            <h3 className="text-[14px] font-medium text-fg">AI review</h3>
+            <p className="mt-1 text-[12px] text-muted">Groq-backed Investigator and Skeptic reviews are grounded in this computed analysis. Configure GROQ_API_KEY on the backend to enable them.</p>
+          </div>
+          <ReviewPanel caseId={caseId} runId={runId} />
+        </section>
       )}
       <RecordDrawer id={record} onClose={() => setRecord(null)} />
     </div>

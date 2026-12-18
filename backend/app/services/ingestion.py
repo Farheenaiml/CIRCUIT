@@ -17,6 +17,7 @@ from app.contracts.detection import DatasetSeries
 from app.core.config import settings
 from app.core.db import Col, get_db, transaction
 from app.core.errors import AppError, NotFound
+from app.core.workspace import workspace_storage_dir
 
 router = APIRouter(prefix="/ingestion", tags=["ingestion"])
 
@@ -80,7 +81,8 @@ async def register_dataset(raw: bytes, filename: str, name: str, asset_id: Optio
     else:
         dataset_id, vnum = dataset_id or f"DS-{uuid.uuid4().hex[:8].upper()}", 1
     version_id = f"{dataset_id}-v{vnum}"
-    folder = settings.storage_dir / "datasets" / dataset_id
+    storage_root = workspace_storage_dir()
+    folder = storage_root / "datasets" / dataset_id
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"v{vnum}.csv"
     path.write_bytes(raw)
@@ -92,7 +94,7 @@ async def register_dataset(raw: bytes, filename: str, name: str, asset_id: Optio
                                 synthetic=origin == "synthetic_seed",
                                 provenance=provenance or {"source": f"upload:{filename}", "generator": "user_upload", "generated_at": now})
     version = DatasetVersion(id=version_id, dataset_id=dataset_id, version=vnum, original_filename=filename,
-                             file_path=str(path.relative_to(settings.storage_dir)), file_size_bytes=len(raw),
+                             file_path=str(path.relative_to(storage_root)), file_size_bytes=len(raw),
                              sha256=hashlib.sha256(raw).hexdigest(), row_count=int(prof["df"].shape[0]),
                              columns=[str(c) for c in prof["df"].columns], time_start=prof["t_start"], time_end=prof["t_end"],
                              created_at=now)
@@ -150,7 +152,7 @@ async def get_dataset_series(dataset_id: str, version: Optional[int] = None, max
     v = DatasetVersion.from_mongo(await db[Col.VERSIONS].find_one({"dataset_id": dataset_id, "version": version or ds.current_version}))
     if not v:
         raise NotFound("dataset_version", f"{dataset_id} v{version}")
-    frame, lineage = await run_in_threadpool(load_version_frame, settings.storage_dir, v.file_path, 1)
+    frame, lineage = await run_in_threadpool(load_version_frame, workspace_storage_dir(), v.file_path, 1)
     step = max(1, -(-len(frame) // max_points))
     sub = frame.iloc[::step]
     channels = [{"sensor_key": str(c), "values": [None if pd.isna(x) else float(x) for x in sub[c]]} for c in sub.columns]
@@ -178,7 +180,7 @@ async def get_dataset(dataset_id: str):
     logs = [TransformationLog.from_mongo(t) for t in await db[Col.TRANSFORMS].find({"dataset_version_id": vid}).to_list(100)] if vid else []
     preview = []
     if versions:
-        path = settings.storage_dir / versions[-1].file_path
+        path = workspace_storage_dir() / versions[-1].file_path
         if Path(path).exists():
             df = pd.read_csv(path, nrows=8)
             preview = df.astype(object).where(df.notna(), None).to_dict(orient="records")

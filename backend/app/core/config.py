@@ -26,9 +26,27 @@ class Settings:
     cors_origins: list[str]
     storage_dir: Path
     max_upload_mb: int
+    groq_api_key: str | None = None
+    groq_model: str = "llama-3.3-70b-versatile"
+    auth_enabled: bool = False
+    auth_jwt_secret: str | None = None
 
 
 def load_settings() -> Settings:
+    app_env = os.environ.get("APP_ENV", "development").strip()
+    auth_setting = os.environ.get("AUTH_ENABLED")
+    auth_enabled = (
+        auth_setting.strip().lower() in ("1", "true", "yes", "on")
+        if auth_setting is not None
+        else app_env.lower() in ("production", "prod")
+    )
+    auth_jwt_secret = os.environ.get("AUTH_JWT_SECRET") or None
+    if auth_enabled:
+        if auth_jwt_secret is None:
+            raise RuntimeError("Authentication is enabled but missing: AUTH_JWT_SECRET")
+        if len(auth_jwt_secret.encode("utf-8")) < 32:
+            raise RuntimeError("AUTH_JWT_SECRET must contain at least 32 bytes.")
+
     backend = os.environ.get("DATABASE_BACKEND", "mongodb").strip().lower()
     if backend not in ("mongodb", "sqlite"):
         raise RuntimeError("DATABASE_BACKEND must be either 'mongodb' or 'sqlite'.")
@@ -47,7 +65,7 @@ def load_settings() -> Settings:
         sqlite_path = Path(__file__).resolve().parents[2] / sqlite_path
     return Settings(
         app_name="CIRCUIT",
-        app_env=os.environ.get("APP_ENV", "development"),
+        app_env=app_env,
         api_version="2.0.0-phase4",
         database_backend=backend,
         mongo_url=mongo_url,
@@ -56,6 +74,10 @@ def load_settings() -> Settings:
         cors_origins=[o.strip() for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o.strip()],
         storage_dir=storage,
         max_upload_mb=int(os.environ.get("MAX_UPLOAD_MB", "50")),
+        groq_api_key=os.environ.get("GROQ_API_KEY") or None,
+        groq_model=os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile").strip(),
+        auth_enabled=auth_enabled,
+        auth_jwt_secret=auth_jwt_secret,
     )
 
 

@@ -23,6 +23,7 @@ from app.contracts.replay import (
 from app.core.config import settings
 from app.core.db import Col, get_db
 from app.core.errors import AppError, NotFound
+from app.core.workspace import workspace_storage_dir
 from app.services.investigations import get_case_or_404
 from app.services.rca import _docs, _retrieval_context, gather_inputs, score_inputs
 
@@ -81,7 +82,7 @@ async def _bundle(case_id: str) -> ReplayBundle:
     step = 1
     if dataset_version:
         version = DatasetVersion.from_mongo(dataset_version)
-        frame, _ = await run_in_threadpool(load_version_frame, settings.storage_dir, version.file_path, 1)
+        frame, _ = await run_in_threadpool(load_version_frame, workspace_storage_dir(), version.file_path, 1)
         n = len(frame)
         step = max(1, -(-n // 450))
         sampled = frame.iloc[::step]

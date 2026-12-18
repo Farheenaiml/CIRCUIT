@@ -11,7 +11,9 @@ def _run(coro):
     return asyncio.run(coro)
 
 
-def test_version_relations_transactions_and_mongo_style_queries(tmp_path):
+def test_version_relations_transactions_and_mongo_style_queries(
+    tmp_path, allow_loopback_test_client_sockets
+):
     db = SQLiteDatabase(tmp_path / "circuit.sqlite3")
 
     async def exercise():
@@ -51,7 +53,9 @@ def test_version_relations_transactions_and_mongo_style_queries(tmp_path):
     _run(exercise())
 
 
-def test_missing_parent_and_failed_transaction_do_not_persist(tmp_path):
+def test_missing_parent_and_failed_transaction_do_not_persist(
+    tmp_path, allow_loopback_test_client_sockets
+):
     db = SQLiteDatabase(tmp_path / "isolated.sqlite3")
 
     async def exercise():
@@ -79,7 +83,7 @@ def test_missing_parent_and_failed_transaction_do_not_persist(tmp_path):
     _run(exercise())
 
 
-def test_transaction_does_not_truth_test_the_database_object():
+def test_transaction_does_not_truth_test_the_database_object(allow_loopback_test_client_sockets):
     class Database:
         def __bool__(self):
             raise AssertionError("database objects must not be truth-tested")

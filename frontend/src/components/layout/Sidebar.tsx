@@ -1,10 +1,11 @@
 import { NavLink } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
-  Boxes, ChevronsLeft, FileText, FlaskConical, FolderSearch, LayoutDashboard, Settings, UploadCloud, type LucideIcon,
+  Boxes, ChevronsLeft, FileText, FlaskConical, FolderSearch, LayoutDashboard, LogOut, Settings, UploadCloud, type LucideIcon,
 } from "lucide-react";
 import { useUI } from "@/store/ui";
 import { cn } from "@/lib/utils";
+import { getAuthMode, getAuthToken, signOut } from "@/lib/api";
 
 interface NavItem { to: string; label: string; icon: LucideIcon; phase?: number }
 
@@ -37,6 +38,7 @@ export function Logo({ collapsed = false }: { collapsed?: boolean }) {
 export function Sidebar() {
   const collapsed = useUI((s) => s.sidebarCollapsed);
   const toggle = useUI((s) => s.toggleSidebar);
+  const hasSession = Boolean(getAuthToken());
   return (
     <motion.aside
       data-testid="sidebar"
@@ -79,6 +81,17 @@ export function Sidebar() {
         ))}
       </nav>
       <div className="border-t border-line p-2.5">
+        {hasSession && <button
+          type="button"
+          onClick={signOut}
+          title={collapsed ? (getAuthMode() === "demo" ? "Exit demo" : "Sign out") : undefined}
+          aria-label={getAuthMode() === "demo" ? "Exit demo" : "Sign out"}
+          data-testid="sign-out-button"
+          className="mb-1 flex h-9 w-full items-center gap-3 rounded-md px-2.5 text-[13px] text-muted hover:bg-card hover:text-fg"
+        >
+          <LogOut className="h-4 w-4 shrink-0" />
+          {!collapsed && (getAuthMode() === "demo" ? "Exit demo" : "Sign out")}
+        </button>}
         <button
           type="button"
           onClick={toggle}

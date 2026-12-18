@@ -15,6 +15,7 @@ from app.contracts.investigation import Hypothesis, InvestigationCase
 from app.analytics import hybrid_rag
 from app.core import config as config_module
 from app.core import db as db_module
+from app.core import workspace as workspace_module
 from app.core.db import Col
 from app.core.errors import register_error_handlers
 from app.seed.loader import load_seed
@@ -49,7 +50,9 @@ def _provenance() -> dict:
     ).model_dump(mode="json")
 
 
-def test_complete_synthetic_investigation_http_workflow_uses_isolated_sqlite(tmp_path, monkeypatch):
+def test_complete_synthetic_investigation_http_workflow_uses_isolated_sqlite(
+    tmp_path, monkeypatch, allow_loopback_test_client_sockets
+):
     settings = replace(
         config_module.settings,
         database_backend="sqlite",
@@ -58,7 +61,7 @@ def test_complete_synthetic_investigation_http_workflow_uses_isolated_sqlite(tmp
         sqlite_database_path=tmp_path / "circuit.sqlite3",
         storage_dir=tmp_path / "storage",
     )
-    for module in (db_module, ingestion, anomaly, rca, replay, reporting, system):
+    for module in (db_module, workspace_module, ingestion, anomaly, rca, replay, reporting, system):
         monkeypatch.setattr(module, "settings", settings)
     monkeypatch.setattr(hybrid_rag, "_model_ready", lambda _model: (False, "isolated test fallback"))
     db_module.close_db()

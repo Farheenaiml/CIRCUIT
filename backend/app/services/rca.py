@@ -24,6 +24,7 @@ from app.contracts.rca import RcaAnalysis, RcaRequest, ResolvedRecord, Retrieval
 from app.core.config import settings
 from app.core.db import Col, get_db
 from app.core.errors import AppError, NotFound
+from app.core.workspace import current_workspace_id
 from app.services.investigations import get_case_or_404
 
 router = APIRouter(prefix="/rca", tags=["rca scoring"])
@@ -31,8 +32,9 @@ INPUT_LABEL = {"synthetic_seed": "SYNTHETIC INPUT / COMPUTED ANALYSIS", "uploade
 
 
 @lru_cache(maxsize=8)
-def _frame(file_path: str, smoothing: int) -> pd.DataFrame:
-    return load_version_frame(settings.storage_dir, file_path, smoothing)[0]
+def _frame(workspace_id: Optional[str], file_path: str, smoothing: int) -> pd.DataFrame:
+    root = settings.storage_dir if workspace_id is None else settings.storage_dir / "workspaces" / workspace_id
+    return load_version_frame(root, file_path, smoothing)[0]
 
 
 def record_hash(doc: dict) -> str:
@@ -177,7 +179,7 @@ async def gather_inputs(req: RcaRequest) -> dict:
         warnings.append("Anomaly intervals are seeded labels (SYNTHETIC), not detector output. Run detection for computed intervals.")
 
     smoothing = int(run.params.get("smoothing_window") or 1) if run else 1
-    frame = await run_in_threadpool(_frame, version.file_path, smoothing)
+    frame = await run_in_threadpool(_frame, current_workspace_id(), version.file_path, smoothing)
     ivs = [(AnomalyInterval.from_mongo(d), record_hash(d)) for d in raw_iv]
     if baseline is None:
         normal = [iv for iv, _ in ivs if iv.label == "normal"]

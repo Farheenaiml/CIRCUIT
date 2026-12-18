@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
-import type { DetectionRequest, RcaRequest } from "./types";
+import type { DetectionRequest, InvestigationCreate, RcaRequest } from "./types";
 
 export const qk = {
   health: ["health"] as const,
@@ -32,6 +32,16 @@ export const useDataset = (id: string | null) =>
   useQuery({ queryKey: qk.dataset(id ?? ""), queryFn: () => api.dataset(id!), enabled: !!id });
 export const useCases = (status?: string) => useQuery({ queryKey: qk.cases(status), queryFn: () => api.cases(status) });
 export const useCaseDetail = (id: string) => useQuery({ queryKey: qk.caseDetail(id), queryFn: () => api.caseDetail(id), enabled: !!id });
+export function useCreateInvestigation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: InvestigationCreate) => api.createInvestigation(body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["cases"] });
+      qc.invalidateQueries({ queryKey: qk.dashboard });
+    },
+  });
+}
 export const useReports = () => useQuery({ queryKey: qk.reports, queryFn: api.reports });
 export const useGenerateReport = () => {
   const qc = useQueryClient();

@@ -16,6 +16,8 @@ import Benchmark from "@/pages/Benchmark";
 import Reports from "@/pages/Reports";
 import Settings from "@/pages/Settings";
 import NotFound from "@/pages/NotFound";
+import { ScreenAssistant } from "@/components/assistant/ScreenAssistant";
+import { AuthGate } from "@/components/auth/AuthGate";
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null };
@@ -51,29 +53,32 @@ class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error
 export default function App() {
   const motionPref = useUI((s) => s.motionPref);
   return (
-    <AppErrorBoundary>
-      <MotionConfig reducedMotion={motionPref === "reduced" ? "always" : "user"}>
-        <Routes>
-          <Route path="/" element={<Landing />} />
-          <Route element={<AppShell />}>
-            <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/assets" element={<Assets />} />
-            <Route path="/assets/:id" element={<AssetDetail />} />
-            <Route path="/upload" element={<Upload />} />
-            <Route path="/datasets" element={<Navigate to="/upload" replace />} />
-            <Route path="/datasets/:id" element={<DatasetDetail />} />
-            <Route path="/investigations" element={<Investigations />} />
-            <Route path="/investigations/:id" element={<InvestigationWorkspace />} />
-            <Route path="/investigations/:id/counterfactual" element={<CounterfactualPage />} />
-            <Route path="/investigations/:id/replay" element={<ReplayPage />} />
-            <Route path="/investigations/:id/ledger" element={<LedgerPage />} />
-            <Route path="/benchmark" element={<Benchmark />} />
-            <Route path="/reports" element={<Reports />} />
-            <Route path="/settings" element={<Settings />} />
-            <Route path="*" element={<NotFound />} />
-          </Route>
-        </Routes>
-      </MotionConfig>
-    </AppErrorBoundary>
+    <AuthGate>
+      <AppErrorBoundary>
+        <MotionConfig reducedMotion={motionPref === "reduced" ? "always" : "user"}>
+          <Routes>
+            <Route path="/" element={<Landing />} />
+            <Route element={<AppShell />}>
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/assets" element={<Assets />} />
+              <Route path="/assets/:id" element={<AssetDetail />} />
+              <Route path="/upload" element={<Upload />} />
+              <Route path="/datasets" element={<Navigate to="/upload" replace />} />
+              <Route path="/datasets/:id" element={<DatasetDetail />} />
+              <Route path="/investigations" element={<Investigations />} />
+              <Route path="/investigations/:id" element={<InvestigationWorkspace />} />
+              <Route path="/investigations/:id/counterfactual" element={<CounterfactualPage />} />
+              <Route path="/investigations/:id/replay" element={<ReplayPage />} />
+              <Route path="/investigations/:id/ledger" element={<LedgerPage />} />
+              <Route path="/benchmark" element={<Benchmark />} />
+              <Route path="/reports" element={<Reports />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="*" element={<NotFound />} />
+            </Route>
+          </Routes>
+          <ScreenAssistant />
+        </MotionConfig>
+      </AppErrorBoundary>
+    </AuthGate>
   );
 }

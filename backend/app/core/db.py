@@ -1,33 +1,51 @@
 from contextlib import asynccontextmanager
+from hashlib import sha256
 
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 
 from app.core.config import settings
 from app.core.sqlite import SQLiteDatabase
+from app.core.workspace import current_workspace_id
 
 _client: AsyncIOMotorClient | None = None
-_sqlite_db: SQLiteDatabase | None = None
+_sqlite_dbs: dict[str, SQLiteDatabase] = {}
+
+
+def _workspace_database_name(workspace_id: str) -> str:
+    suffix = "demo" if workspace_id == "demo" else sha256(workspace_id.encode("ascii")).hexdigest()[:32]
+    return f"{settings.db_name[:27]}_w_{suffix}"
+
+
+def _workspace_sqlite_path(workspace_id: str):
+    base = settings.sqlite_database_path
+    suffix = "demo" if workspace_id == "demo" else sha256(workspace_id.encode("ascii")).hexdigest()[:32]
+    return base.with_name(f"{base.stem}_w_{suffix}{base.suffix}")
 
 
 def get_db() -> AsyncIOMotorDatabase | SQLiteDatabase:
-    global _client, _sqlite_db
+    global _client
+    workspace_id = current_workspace_id()
     if settings.database_backend == "sqlite":
-        if _sqlite_db is None:
-            _sqlite_db = SQLiteDatabase(settings.sqlite_database_path)
-        return _sqlite_db
+        path = _workspace_sqlite_path(workspace_id) if workspace_id else settings.sqlite_database_path
+        key = str(path.resolve())
+        if key not in _sqlite_dbs:
+            _sqlite_dbs[key] = SQLiteDatabase(path)
+        return _sqlite_dbs[key]
     if _client is None:
         if settings.mongo_url is None:
             raise RuntimeError("MongoDB mode requires MONGO_URL.")
         _client = AsyncIOMotorClient(settings.mongo_url)
-    return _client[settings.db_name]
+    if workspace_id is None:
+        return _client[settings.db_name]
+    return _client[_workspace_database_name(workspace_id)]
 
 
 def close_db() -> None:
-    global _client, _sqlite_db
+    global _client
     if _client is not None:
         _client.close()
         _client = None
-    _sqlite_db = None
+    _sqlite_dbs.clear()
 
 
 @asynccontextmanager
@@ -42,6 +60,7 @@ async def transaction(db=None):
 
 
 class Col:
+    USERS = "users"
     ASSETS = "assets"
     SERIES = "sensor_series"
     DATASETS = "sensor_datasets"
@@ -68,6 +87,9 @@ async def ensure_indexes() -> None:
     if settings.database_backend == "sqlite":
         await db.ensure_schema()
         return
+    if current_workspace_id() is None:
+        await db[Col.USERS].create_index("id", unique=True)
+        await db[Col.USERS].create_index("email", unique=True)
     await db[Col.ASSETS].create_index("id", unique=True)
     await db[Col.CASES].create_index("id", unique=True)
     await db[Col.EVIDENCE].create_index("evidence_id", unique=True)

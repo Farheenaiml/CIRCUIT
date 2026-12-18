@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Download, FileText } from "lucide-react";
-import { API_BASE } from "@/lib/api";
+import { downloadReport } from "@/lib/api";
 import { useCases, useGenerateReport, useReports } from "@/lib/queries";
 import { PageHeader } from "@/components/common/PageHeader";
 import { EmptyState } from "@/components/common/EmptyState";
@@ -9,9 +10,18 @@ import { Button } from "@/components/ui/button";
 import { fmtDate } from "@/lib/utils";
 
 export default function Reports() {
+  const [downloadError, setDownloadError] = useState("");
   const { data, isLoading, error, refetch } = useReports();
   const cases = useCases();
   const generate = useGenerateReport();
+  const download = async (reportId: string, format: "json" | "pdf") => {
+    setDownloadError("");
+    try {
+      await downloadReport(reportId, format);
+    } catch (reason) {
+      setDownloadError(reason instanceof Error ? reason.message : "Report download failed.");
+    }
+  };
   return (
     <div>
       <PageHeader eyebrow="Reporting" title="Reports" description="Stored JSON investigation snapshots with source-resolved citations and explicit integrity status; download as JSON or PDF." />
@@ -33,7 +43,7 @@ export default function Reports() {
                   </div>
                   <Button size="sm" variant="secondary" disabled={generate.isPending}
                     onClick={() => generate.mutate(c.id, { onSuccess: (report) => {
-                      window.location.assign(`${API_BASE}/reports/${encodeURIComponent(report.id)}/download`);
+                      void download(report.id, "json");
                     } })}
                     data-testid={`report-generate-${c.id}`}>
                     <FileText />{generate.isPending ? "Generating…" : "Generate JSON"}
@@ -42,6 +52,7 @@ export default function Reports() {
               ))}
             </ul>
           )}
+          {downloadError && <p role="alert" className="mt-4 text-[12.5px] text-crit">{downloadError}</p>}
           {generate.error && <div className="mt-4"><ErrorState error={generate.error} title="Report generation failed" /></div>}
         </section>
 
@@ -59,11 +70,11 @@ export default function Reports() {
                   </div>
                   {r.file_path && r.format === "json" && (
                     <div className="flex items-center gap-1">
-                      <Button asChild size="sm" variant="ghost">
-                        <a href={`${API_BASE}/reports/${encodeURIComponent(r.id)}/download`} data-testid={`report-download-${r.id}`}><Download />Download JSON</a>
+                      <Button size="sm" variant="ghost" onClick={() => void download(r.id, "json")} data-testid={`report-download-${r.id}`}>
+                        <Download />Download JSON
                       </Button>
-                      <Button asChild size="sm" variant="ghost">
-                        <a href={`${API_BASE}/reports/${encodeURIComponent(r.id)}/download?format=pdf`} data-testid={`report-download-pdf-${r.id}`}><Download />Download PDF</a>
+                      <Button size="sm" variant="ghost" onClick={() => void download(r.id, "pdf")} data-testid={`report-download-pdf-${r.id}`}>
+                        <Download />Download PDF
                       </Button>
                     </div>
                   )}

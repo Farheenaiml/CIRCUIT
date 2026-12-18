@@ -1,15 +1,39 @@
-from typing import Optional
+import uuid
+from datetime import datetime, timezone
+from typing import Literal, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, status
+from pydantic import BaseModel, Field, field_validator
 
 from app.contracts.assets import Asset, MaintenanceEvent
-from app.contracts.common import Page
+from app.contracts.common import Page, Provenance
 from app.contracts.evidence import AnomalyInterval, EvidenceItem
-from app.contracts.investigation import CaseDetail, CaseStatus, CaseSummary, Hypothesis, InvestigationCase
-from app.core.db import Col, get_db
-from app.core.errors import NotFound
+from app.contracts.investigation import CaseDetail, CaseStatus, CaseSummary, Hypothesis, InvestigationCase, TimelineEvent
+from app.core.db import Col, get_db, transaction
+from app.core.errors import AppError, NotFound
 
 router = APIRouter(prefix="/investigations", tags=["investigations"])
+
+
+class InvestigationCreate(BaseModel):
+    dataset_id: str = Field(min_length=1, max_length=120)
+    title: str = Field(min_length=3, max_length=160)
+    summary: str = Field(default="", max_length=2000)
+    severity: Literal["low", "medium", "high", "critical"] = "high"
+    downtime_start: Optional[datetime] = None
+    candidate_causes: list[str] = Field(min_length=1, max_length=12)
+
+    @field_validator("candidate_causes")
+    @classmethod
+    def clean_candidate_causes(cls, values: list[str]) -> list[str]:
+        cleaned = [value.strip() for value in values if value.strip()]
+        if not cleaned:
+            raise ValueError("Provide at least one candidate cause.")
+        if any(len(value) > 200 for value in cleaned):
+            raise ValueError("Candidate causes must be 200 characters or fewer.")
+        if len({value.casefold() for value in cleaned}) != len(cleaned):
+            raise ValueError("Candidate causes must be unique.")
+        return cleaned
 
 
 async def get_case_or_404(case_id: str) -> InvestigationCase:
@@ -37,6 +61,67 @@ async def list_case_summaries(status: Optional[str] = None, limit: int = 200) ->
 async def list_cases(status: Optional[CaseStatus] = None):
     items = await list_case_summaries(status)
     return Page[CaseSummary](items=items, total=len(items))
+
+
+@router.post("", response_model=CaseDetail, status_code=status.HTTP_201_CREATED, summary="Create an investigation from an uploaded dataset")
+async def create_case(req: InvestigationCreate):
+    db = get_db()
+    dataset = await db[Col.DATASETS].find_one({"id": req.dataset_id})
+    if not dataset:
+        raise NotFound("dataset", req.dataset_id)
+    if dataset.get("origin") != "uploaded":
+        raise AppError(422, "dataset_not_uploaded", "Investigations can be created from uploaded datasets.")
+    asset_id = dataset.get("asset_id")
+    if not asset_id:
+        raise AppError(422, "dataset_asset_required", "Link the uploaded dataset to an asset before creating an investigation.")
+    asset = Asset.from_mongo(await db[Col.ASSETS].find_one({"id": asset_id}))
+    if not asset:
+        raise NotFound("asset", asset_id)
+
+    now = datetime.now(timezone.utc)
+    case_id = f"INV-{now.year}-{uuid.uuid4().hex[:8].upper()}"
+    summary = req.summary.strip() or f"Investigation created from uploaded dataset {req.dataset_id}."
+    timeline = [TimelineEvent(at=now, kind="case", label="Investigation created")]
+    if req.downtime_start:
+        timeline.append(TimelineEvent(at=req.downtime_start, kind="trip", label="Reported trip"))
+    case = InvestigationCase(
+        id=case_id,
+        title=req.title.strip(),
+        asset_id=asset_id,
+        status="open",
+        severity=req.severity,
+        opened_at=now,
+        downtime_start=req.downtime_start,
+        summary=summary,
+        owner="Analyst",
+        dataset_id=req.dataset_id,
+        timeline=timeline,
+        synthetic=False,
+        provenance=Provenance(
+            source=f"uploaded_dataset:{req.dataset_id}",
+            generator="user_input",
+            generated_at=now,
+            notes="Investigation metadata and candidate causes were entered by the user.",
+        ),
+    )
+    hypotheses = [
+        Hypothesis(
+            id=f"HYP-{uuid.uuid4().hex[:8].upper()}",
+            case_id=case_id,
+            title=title,
+            component="User-specified",
+            mechanism="User-supplied candidate; not independently verified.",
+            prior_score=0.5,
+            score_basis="user_supplied",
+            synthetic=False,
+        )
+        for title in req.candidate_causes
+    ]
+    async with transaction(db):
+        await db[Col.CASES].insert_one(case.to_mongo())
+        for hypothesis in hypotheses:
+            await db[Col.HYPOTHESES].insert_one(hypothesis.to_mongo())
+    return CaseDetail(case=case, asset=asset, hypotheses=hypotheses, evidence=[], anomalies=[], maintenance=[])
 
 
 @router.get("/{case_id}", response_model=CaseDetail, summary="Investigation workspace payload")

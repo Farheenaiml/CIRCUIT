@@ -15,14 +15,17 @@ from fastapi.testclient import TestClient
 from app.analytics import hybrid_rag
 from app.core import config as config_module
 from app.core import db as db_module
+from app.core import workspace as workspace_module
 from app.core.db import Col
 from app.core.errors import register_error_handlers
 from app.seed import compressor_case
 from app.seed.loader import load_seed
-from app.services import ingestion, rca as rca_service, system
+from app.services import agents, anomaly, ingestion, rca as rca_service, system
 from app.services import ledger
 from app.services import replay as replay_service
 from app.services import reporting
+from app.services.groq import GroqError
+from app.seed.phase2_synthetic import ASSET_ID, build_csv, trip_at
 
 if "emergentintegrations.llm.chat" not in sys.modules and importlib.util.find_spec("emergentintegrations") is None:
     llm_package = types.ModuleType("emergentintegrations")
@@ -42,7 +45,7 @@ CASE_ID = compressor_case.CASE_ID
 
 
 @pytest.fixture
-def phase3_client(tmp_path, monkeypatch):
+def phase3_client(tmp_path, monkeypatch, allow_loopback_test_client_sockets):
     settings = replace(
         config_module.settings,
         database_backend="sqlite",
@@ -53,7 +56,9 @@ def phase3_client(tmp_path, monkeypatch):
     )
     db_module.close_db()
     monkeypatch.setattr(db_module, "settings", settings)
+    monkeypatch.setattr(workspace_module, "settings", settings)
     monkeypatch.setattr(ingestion, "settings", settings)
+    monkeypatch.setattr(anomaly, "settings", settings)
     monkeypatch.setattr(rca_service, "settings", settings)
     monkeypatch.setattr(system, "settings", settings)
     monkeypatch.setattr(replay_service, "settings", settings)
@@ -76,6 +81,110 @@ def _create_seeded_analysis(client: TestClient) -> dict:
     response = client.post("/api/rca/analyses", json={"case_id": CASE_ID, "use_seeded_labels": True})
     assert response.status_code == 201, response.text
     return response.json()
+
+
+def test_uploaded_dataset_creates_real_case_detection_rca_and_review(phase3_client):
+    client, _, _ = phase3_client
+    upload = client.post(
+        "/api/ingestion/datasets",
+        files={"file": ("uploaded_case.csv", build_csv(), "text/csv")},
+        data={"name": "Uploaded compressor telemetry", "asset_id": ASSET_ID},
+    )
+    assert upload.status_code == 201, upload.text
+    dataset_id = upload.json()["dataset"]["id"]
+    assert upload.json()["dataset"]["origin"] == "uploaded"
+
+    created = client.post("/api/investigations", json={
+        "dataset_id": dataset_id,
+        "title": "C-201 uploaded-data investigation",
+        "summary": "Investigate the uploaded sensor export.",
+        "severity": "high",
+        "downtime_start": trip_at().isoformat(),
+        "candidate_causes": ["Bearing wear", "Lubricant degradation"],
+    })
+    assert created.status_code == 201, created.text
+    case = created.json()["case"]
+    assert case["synthetic"] is False
+    assert case["dataset_id"] == dataset_id
+    assert len(created.json()["hypotheses"]) == 2
+    assert {hyp["score_basis"] for hyp in created.json()["hypotheses"]} == {"user_supplied"}
+
+    run_response = client.post("/api/anomaly/runs", json={
+        "dataset_id": dataset_id,
+        "detector": "robust_z",
+        "case_id": case["id"],
+    })
+    assert run_response.status_code == 201, run_response.text
+    run = run_response.json()["run"]
+    assert run["case_id"] == case["id"]
+    assert run["input_origin"] == "uploaded"
+
+    analysis_response = client.post("/api/rca/analyses", json={
+        "case_id": case["id"],
+        "run_id": run["id"],
+    })
+    assert analysis_response.status_code == 201, analysis_response.text
+    analysis = analysis_response.json()
+    assert analysis["input_origin"] == "uploaded"
+    assert {item["title"] for item in analysis["hypotheses"]} == {"Bearing wear", "Lubricant degradation"}
+
+    review_response = client.post("/api/agents/reviews", json={
+        "analysis_id": analysis["id"],
+        "role": "investigator",
+        "mode": "deterministic",
+    })
+    assert review_response.status_code == 201, review_response.text
+    assert review_response.json()["case_id"] == case["id"]
+
+
+def test_llm_review_falls_back_when_groq_returns_an_error(phase3_client, monkeypatch):
+    client, _, _ = phase3_client
+    analysis = _create_seeded_analysis(client)
+
+    async def fail_completion(*_args, **_kwargs):
+        raise GroqError(502, "Groq could not find the configured model. Check GROQ_MODEL and confirm model access.")
+
+    monkeypatch.setattr(agents, "complete", fail_completion)
+    response = client.post("/api/agents/reviews", json={
+        "analysis_id": analysis["id"],
+        "role": "investigator",
+        "mode": "llm",
+    })
+
+    assert response.status_code == 201, response.text
+    assert response.json()["generator"] == "deterministic_fallback"
+    assert response.json()["fallback_reason"] == "Groq could not find the configured model. Check GROQ_MODEL and confirm model access."
+
+
+def test_investigation_creation_rejects_seeded_and_unlinked_datasets(phase3_client):
+    client, _, _ = phase3_client
+    seeded = client.post("/api/investigations", json={
+        "dataset_id": "DS-C201-SEED",
+        "title": "A seeded dataset should not be accepted",
+        "candidate_causes": ["Bearing wear"],
+    })
+    assert seeded.status_code == 422
+    assert seeded.json()["error"]["code"] == "dataset_not_uploaded"
+
+    upload = client.post(
+        "/api/ingestion/datasets",
+        files={"file": ("unlinked.csv", b"timestamp,value\n2026-01-01T00:00:00Z,1\n", "text/csv")},
+        data={"name": "Unlinked telemetry"},
+    )
+    assert upload.status_code == 201, upload.text
+    missing_causes = client.post("/api/investigations", json={
+        "dataset_id": upload.json()["dataset"]["id"],
+        "title": "A candidate cause is required",
+    })
+    assert missing_causes.status_code == 422
+    assert missing_causes.json()["error"]["code"] == "validation_error"
+    unlinked = client.post("/api/investigations", json={
+        "dataset_id": upload.json()["dataset"]["id"],
+        "title": "Cannot create an investigation without an asset",
+        "candidate_causes": ["Bearing wear"],
+    })
+    assert unlinked.status_code == 422
+    assert unlinked.json()["error"]["code"] == "dataset_asset_required"
 
 
 def test_counterfactual_recalculates_real_scores_and_rejects_bad_inputs(phase3_client):

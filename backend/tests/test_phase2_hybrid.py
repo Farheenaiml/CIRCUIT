@@ -277,7 +277,9 @@ def test_deterministic_rca_uses_detected_signals_and_supporting_and_contradictor
     }
 
 
-def test_docs_exclude_future_other_asset_other_version_and_undated_records(tmp_path, monkeypatch):
+def test_docs_exclude_future_other_asset_other_version_and_undated_records(
+    tmp_path, monkeypatch, allow_loopback_test_client_sockets
+):
     records = json.loads((FIXTURES / "phase2_records.json").read_text())
     db = SQLiteDatabase(tmp_path / "phase2.sqlite3")
 
@@ -337,7 +339,9 @@ def test_docs_exclude_future_other_asset_other_version_and_undated_records(tmp_p
     assert next(doc for doc in docs if doc.ref_id == "EV-SENSOR").dataset_version_id == f"{DATASET_ID}-v1"
 
 
-def test_maintenance_ingestion_writes_case_and_version_links(tmp_path, monkeypatch):
+def test_maintenance_ingestion_writes_case_and_version_links(
+    tmp_path, monkeypatch, allow_loopback_test_client_sockets
+):
     db = SQLiteDatabase(tmp_path / "ingestion.sqlite3")
 
     async def exercise():

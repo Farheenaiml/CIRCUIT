@@ -14,6 +14,7 @@ from app.contracts.investigation import InvestigationReport
 from app.core.config import settings
 from app.core.db import Col, get_db
 from app.core.errors import AppError, NotFound
+from app.core.workspace import workspace_storage_dir
 from app.services.investigations import get_case_or_404
 from app.services.ledger import _chain_state, _verify
 from app.services.pdf_report import render_investigation_pdf
@@ -148,10 +149,11 @@ async def generate_report(req: ReportRequest):
         "limitations": limitations,
     }
     report_id = payload["report_id"]
-    report_dir = settings.storage_dir / "reports"
+    storage_root = workspace_storage_dir()
+    report_dir = storage_root / "reports"
     report_dir.mkdir(parents=True, exist_ok=True)
     output_path = report_dir / f"{report_id}.json"
-    relative_path = output_path.relative_to(settings.storage_dir).as_posix()
+    relative_path = output_path.relative_to(storage_root).as_posix()
     output_path.write_text(json.dumps(payload, sort_keys=True, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
     report = InvestigationReport(
         id=report_id,
@@ -181,7 +183,7 @@ async def download_report(report_id: str, format: Literal["json", "pdf"] = Query
         raise NotFound("report", report_id)
     if report.format != "json" or not report.file_path:
         raise AppError(409, "report_not_downloadable", "This report does not have a downloadable JSON file.")
-    root = settings.storage_dir.resolve()
+    root = workspace_storage_dir().resolve()
     output_path = (root / report.file_path).resolve()
     if not output_path.is_relative_to(root):
         raise AppError(500, "invalid_report_path", "Stored report path is outside the configured report storage directory.")

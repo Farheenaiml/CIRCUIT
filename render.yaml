@@ -24,6 +24,6 @@ services:
       - key: STORAGE_DIR
         value: /tmp/circuit-storage
       - key: CORS_ORIGINS
-        value: http://localhost:5173
+        value: https://circuit-farheen3.vercel.app
       - key: GROQ_API_KEY
         sync: false

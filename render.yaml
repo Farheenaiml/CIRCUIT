@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: circuit-backend
+    runtime: python
+    plan: free
+    region: oregon
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: AUTH_ENABLED
+        value: "true"
+      - key: AUTH_JWT_SECRET
+        generateValue: true
+      - key: DATABASE_BACKEND
+        value: sqlite
+      - key: SQLITE_DATABASE_PATH
+        value: /tmp/circuit.sqlite3
+      - key: STORAGE_DIR
+        value: /tmp/circuit-storage
+      - key: CORS_ORIGINS
+        value: http://localhost:5173
+      - key: GROQ_API_KEY
+        sync: false

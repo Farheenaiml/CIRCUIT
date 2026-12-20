@@ -163,36 +163,22 @@ bearer token. Demo tokens are restricted to read-only API requests.
 
 ## Deploy: Render backend + Vercel frontend
 
-Deploy the backend first so you can set its URL in the Vercel build. This setup
-uses SQLite, which the backend already supports; you do not need MongoDB or
-Atlas.
+Deploy the backend first so you can set its URL in the Vercel build. The
+repository includes a root-level `render.yaml` Blueprint configured for
+Render's Free web service plan and SQLite. You do not need MongoDB or Atlas.
 
-1. **Create the Render web service.** In Render, choose **New → Web Service**,
-   connect this GitHub repository, and set **Root Directory** to `backend`.
-   Use:
-   - Build command: `pip install -r requirements.txt`
-   - Start command: `uvicorn main:app --host 0.0.0.0 --port $PORT`
-   - Health check path: `/api/health`
-2. **Configure Render environment variables.** Add:
-   - `APP_ENV=production`
-   - `AUTH_ENABLED=true`
-   - `AUTH_JWT_SECRET` = generate locally with
-     `python -c "import secrets; print(secrets.token_urlsafe(48))"` and paste
-     the result into Render's secret field. Never put this in Git or Vercel.
-   - `DATABASE_BACKEND=sqlite`
-   - `SQLITE_DATABASE_PATH=/var/data/circuit.sqlite3`
-   - `STORAGE_DIR=/var/data/storage`
-   - `CORS_ORIGINS=https://your-project.vercel.app` (replace this after
-     creating the Vercel project in step 4)
-   - Optional: `GROQ_API_KEY` if you want Groq-backed chat/reviews.
-
-   Attach a Render persistent disk mounted at `/var/data`. Without it, uploaded
-   CSV files, generated reports, and SQLite database files can disappear on
-   restarts or deploys. Persistent disks may require a paid Render plan. Keep
-   the service at one instance: this disk-backed SQLite setup is not intended
-   for multiple Render instances. Deploy, then copy the Render service URL
-   (for example, `https://circuit-api.onrender.com`).
-3. **Create the Vercel frontend.** Import the same GitHub repository in Vercel
+1. **Push `render.yaml` to GitHub.** Render can only read the Blueprint after
+   the file is in the connected repository.
+2. **Create the Render Blueprint.** In Render choose **New → Blueprint**
+   (not **New → Web Service**), connect this repository and branch, then apply
+   the Blueprint. It creates a Free Python web service with the backend root
+   directory, install/start commands, health check, SQLite paths, authentication
+   secret generation, and CORS for local development. Enter a newly rotated
+   Groq key if Render prompts for `GROQ_API_KEY`; that key is optional.
+3. **Wait for the Render deploy.** Copy the new service URL (for example,
+   `https://circuit-backend.onrender.com`). The Blueprint uses `/tmp` for
+   SQLite and uploads because the Free plan has no persistent disk.
+4. **Create the Vercel frontend.** Import the same GitHub repository in Vercel
    and set **Root Directory** to `frontend`. Use the Vite preset, build command
    `yarn build`, and output directory `build`. Add this environment variable for
    Production (and Preview too, if you intend to use preview deployments):
@@ -200,22 +186,25 @@ Atlas.
      (backend base URL only; do not append `/api`).
 
    Deploy and copy the Vercel production domain.
-4. **Lock CORS to the real frontend origin.** In Render, change
+5. **Lock CORS to the real frontend origin.** In Render, change
    `CORS_ORIGINS` to the exact Vercel origin, such as
    `https://your-project.vercel.app`—no path and no trailing slash. Include
    your custom domain as another comma-separated origin if you use one. Save
    the variable and let Render redeploy.
-5. **Verify.** Open
+6. **Verify.** Open
    `https://your-render-service.onrender.com/api/health`, then open the Vercel
    site. Create an account and sign out/in again; also try **Continue with
    demo** and confirm the read-only demo loads. Uploads and report downloads
-   require the Render disk to be mounted and writable.
+   may work on the Free instance, but saved files are temporary and can be lost.
 
-The frontend API base URL is compiled into the Vercel build, so redeploy Vercel
-after changing `REACT_APP_BACKEND_URL`. Keep `AUTH_JWT_SECRET` and
-`GROQ_API_KEY` only in Render. Email verification, password recovery, and
-sign-up rate limiting are not implemented yet; add those before treating
-public registration as production-ready.
+The Free Render service sleeps when idle and uses an ephemeral filesystem.
+Therefore **SQLite accounts, uploaded data, and reports are temporary** and
+may be lost when Render restarts, redeploys, or replaces the instance. This is
+for trying the app, not durable storage; durable SQLite needs a paid persistent
+disk and one service instance. The frontend API base URL is compiled into the
+Vercel build, so redeploy Vercel after changing `REACT_APP_BACKEND_URL`. Keep
+`AUTH_JWT_SECRET` and `GROQ_API_KEY` only in Render. Email verification,
+password recovery, and sign-up rate limiting are not implemented yet.
 
 The optional LLM review adapter used in the original hosted environment is not
 included in the public dependency set. Deterministic Investigator and Skeptic

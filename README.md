@@ -171,10 +171,14 @@ Render's Free web service plan and SQLite. You do not need MongoDB or Atlas.
    the file is in the connected repository.
 2. **Create the Render Blueprint.** In Render choose **New → Blueprint**
    (not **New → Web Service**), connect this repository and branch, then apply
-   the Blueprint. It creates a Free Python web service with the backend root
-   directory, install/start commands, health check, SQLite paths, authentication
-   secret generation, and CORS for local development. Enter a newly rotated
-   Groq key if Render prompts for `GROQ_API_KEY`; that key is optional.
+   the Blueprint. It installs the lean `backend/requirements-render.txt` on
+   Python 3.12 to avoid the Python 3.14 dependency conflict and unnecessary
+   Torch/CUDA downloads. Semantic retrieval will use the app's TF-IDF fallback
+   on this deployment. The Blueprint creates a Free Python web service with
+   the backend root directory, install/start commands, health check, SQLite
+   paths, authentication secret generation, and CORS for local development.
+   Enter a newly rotated Groq key if Render prompts for `GROQ_API_KEY`; that
+   key is optional.
 3. **Wait for the Render deploy.** Copy the new service URL (for example,
    `https://circuit-backend.onrender.com`). The Blueprint uses `/tmp` for
    SQLite and uploads because the Free plan has no persistent disk.

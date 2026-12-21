@@ -15,6 +15,9 @@ production, industrial operations, or safety-critical decisions. Optional
 email/password accounts isolate each account's workspace; the shared demo is
 read-only.
 
+Explanation Video Link : [https://drive.google.com/file/d/1qprqBWd6m0TBj9ztue1zVnu7bAWZ9pIR/view?usp=sharing](url)
+AI Generated Video Link: [https://drive.google.com/file/d/1Nbvtoxq5hC_hfp-DlFoM1bTzsazIVNrt/view?usp=sharing](url)
+
 ## What it does
 
 - Ingests sensor CSV files, associates them with assets, versions datasets, and

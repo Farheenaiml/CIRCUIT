@@ -133,7 +133,7 @@ export async function downloadReport(reportId: string, format: "json" | "pdf" = 
 }
 
 export const api = {
-  authStatus: () => request<{ enabled: boolean; demo_available: boolean }>("/auth/status", undefined, 30_000, false),
+  authStatus: () => request<{ enabled: boolean; demo_available: boolean }>("/auth/status", undefined, 120_000, false),
   currentUser: () => request<{ email: string | null; mode: AuthMode }>("/auth/me"),
   login: async (email: string, password: string) => {
     const result = await request<{ access_token: string; token_type: string; expires_in: number; mode: AuthMode }>(
